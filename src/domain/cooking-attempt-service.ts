@@ -1,5 +1,6 @@
 import type { CookingAttempt } from '../db'
 import type { Repository } from './repository'
+import { generateId } from './utils'
 
 // ── 类型 ─────────────────────────────────────────────────
 
@@ -7,12 +8,6 @@ import type { Repository } from './repository'
 export interface AttemptInput {
   date: string
   narrative: string | null
-}
-
-// ── 辅助 ─────────────────────────────────────────────────
-
-function generateId(): string {
-  return crypto.randomUUID()
 }
 
 // ── 领域服务 ─────────────────────────────────────────────

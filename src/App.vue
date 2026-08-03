@@ -127,10 +127,10 @@ function showCreate() {
   view.value = 'create'
 }
 
-function showDetail(recipeId: string) {
+async function showDetail(recipeId: string) {
   selectedRecipeId.value = recipeId
   view.value = 'detail'
-  loadAttempts(recipeId)
+  await loadAttempts(recipeId)
 }
 
 function showEdit() {

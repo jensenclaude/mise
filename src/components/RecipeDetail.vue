@@ -57,13 +57,6 @@ function saveEdit() {
   editingId.value = null
   editingNarrative.value = ''
 }
-
-// ── 格式化日期 ───────────────────────────────────────────
-
-function formatDate(dateStr: string): string {
-  // dateStr 形如 "2026-01-10"，直接展示
-  return dateStr
-}
 </script>
 
 <template>
@@ -149,7 +142,7 @@ function formatDate(dateStr: string): string {
       <ul v-else class="attempt-list">
         <li v-for="attempt in attempts" :key="attempt.id" class="attempt-item">
           <div class="attempt-item-header">
-            <span class="attempt-date">{{ formatDate(attempt.date) }}</span>
+            <span class="attempt-date">{{ attempt.date }}</span>
             <button
               v-if="editingId !== attempt.id"
               class="btn-edit-narrative"
