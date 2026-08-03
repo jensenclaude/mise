@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Recipe, RecipeVersion, Classification } from '../db'
+import { DIFFICULTY_LABELS } from '../domain/recipe-service'
 
 const props = defineProps<{
   recipe: Recipe
@@ -12,12 +13,6 @@ const emit = defineEmits<{
   delete: [recipeId: string]
   back: []
 }>()
-
-const DIFFICULTY_LABELS: Record<string, string> = {
-  easy: '简单',
-  medium: '中等',
-  hard: '复杂',
-}
 </script>
 
 <template>

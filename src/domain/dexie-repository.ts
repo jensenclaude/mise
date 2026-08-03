@@ -170,7 +170,13 @@ export class DexieRepository implements Repository {
   async softDeleteRecipe(id: string): Promise<void> {
     const recipe = await db.recipes.get(id)
     if (!recipe) return
-    await db.recipes.update(id, { deletedAt: new Date().toISOString() })
+    const ts = new Date().toISOString()
+    await db.recipes.update(id, { deletedAt: ts })
+    // 标记版本
+    const versions = await db.versions.where('recipeId').equals(id).toArray()
+    for (const v of versions) {
+      await db.versions.update(v.id, { deletedAt: ts })
+    }
   }
 
   async softDeleteClassification(id: string): Promise<void> {
@@ -207,6 +213,11 @@ export class DexieRepository implements Repository {
     const recipe = await db.recipes.get(recipeId)
     if (!recipe || recipe.deletedAt === null) return
     await db.recipes.update(recipeId, { deletedAt: null })
+    // 恢复版本
+    const versions = await db.versions.where('recipeId').equals(recipeId).toArray()
+    for (const v of versions) {
+      await db.versions.update(v.id, { deletedAt: null })
+    }
     // 若所属分类也被软删，一并恢复
     if (recipe.classificationId) {
       const cat = await db.classifications.get(recipe.classificationId)
@@ -220,7 +231,7 @@ export class DexieRepository implements Repository {
     const cat = await db.classifications.get(classificationId)
     if (!cat || cat.deletedAt === null) return
     await db.classifications.update(classificationId, { deletedAt: null })
-    // 恢复其下被级联软删的菜谱
+    // 恢复其下被级联软删的菜谱及其版本
     const affected = await db.recipes
       .where('classificationId')
       .equals(classificationId)
@@ -228,6 +239,10 @@ export class DexieRepository implements Repository {
       .toArray()
     for (const r of affected) {
       await db.recipes.update(r.id, { deletedAt: null })
+      const versions = await db.versions.where('recipeId').equals(r.id).toArray()
+      for (const v of versions) {
+        await db.versions.update(v.id, { deletedAt: null })
+      }
     }
   }
 

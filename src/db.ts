@@ -28,6 +28,7 @@ export interface RecipeVersion {
   note: string | null
   createdAt: string
   updatedAt: string
+  deletedAt: string | null // 非 null = 已随菜谱软删
 }
 
 /** Ingredient：一味食材，name 为自由字符串。 */

@@ -6,6 +6,13 @@ import type { Repository } from './repository'
 /** 难度枚举，对齐 RecipeVersion.difficulty。 */
 export type Difficulty = 'easy' | 'medium' | 'hard'
 
+/** 难度标签映射，供 UI 共享（RecipeDetail / RecipeForm）。 */
+export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
+  easy: '简单',
+  medium: '中等',
+  hard: '复杂',
+}
+
 /**
  * 菜谱表单数据——UI 与领域服务之间的契约。
  * 包含 Recipe 级字段（classificationId）与 RecipeVersion 级字段（其余）。
@@ -72,6 +79,7 @@ export async function createRecipe(
     note: data.note,
     createdAt: timestamp,
     updatedAt: timestamp,
+    deletedAt: null,
   }
 
   const recipe: Recipe = {

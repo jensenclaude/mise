@@ -2,6 +2,7 @@
 import { ref, watch, computed, onUnmounted } from 'vue'
 import type { Ingredient, Step, Classification } from '../db'
 import type { RecipeFormData, Difficulty } from '../domain/recipe-service'
+import { DIFFICULTY_LABELS } from '../domain/recipe-service'
 
 const props = defineProps<{
   mode: 'create' | 'edit'
@@ -18,11 +19,9 @@ const emit = defineEmits<{
 
 // ── 难度枚举 ─────────────────────────────────────────────
 
-const DIFFICULTY_OPTIONS: { value: Difficulty; label: string }[] = [
-  { value: 'easy', label: '简单' },
-  { value: 'medium', label: '中等' },
-  { value: 'hard', label: '复杂' },
-]
+const DIFFICULTY_OPTIONS: { value: Difficulty; label: string }[] = (
+  Object.entries(DIFFICULTY_LABELS) as [Difficulty, string][]
+).map(([value, label]) => ({ value, label }))
 
 // ── 表单状态 ─────────────────────────────────────────────
 
@@ -109,9 +108,20 @@ function onTagInputBlur() {
 
 // ── 提交 ─────────────────────────────────────────────────
 
+/** 将空串归一化为 null，保持与 RecipeVersion 类型声明一致。 */
+function normalizeFormData(data: RecipeFormData): RecipeFormData {
+  return {
+    ...data,
+    description: data.description === '' ? null : data.description,
+    note: data.note === '' ? null : data.note,
+    // v-model.number 清空后产出 ''，运行时类型与声明不符，用 typeof 守卫归一化
+    cookingTime: typeof data.cookingTime === 'number' ? data.cookingTime : null,
+  }
+}
+
 function handleSubmit() {
   if (!form.value.title.trim()) return
-  emit('submit', { ...form.value })
+  emit('submit', normalizeFormData({ ...form.value }))
 }
 
 // ── 自动保存（编辑模式，防抖 500ms）─────────────────────
@@ -124,7 +134,7 @@ watch(
     if (props.mode !== 'edit') return
     if (debounceTimer) clearTimeout(debounceTimer)
     debounceTimer = setTimeout(() => {
-      emit('change', { ...form.value })
+      emit('change', normalizeFormData({ ...form.value }))
     }, 500)
   },
   { deep: true },

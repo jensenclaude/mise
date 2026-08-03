@@ -197,9 +197,18 @@ export class InMemoryRepository implements Repository {
   async softDeleteRecipe(id: string): Promise<void> {
     const recipe = this.recipes.get(id)
     if (!recipe) return
+    const ts = new Date().toISOString()
     const deleted = structuredClone(recipe)
-    deleted.deletedAt = new Date().toISOString()
+    deleted.deletedAt = ts
     this.recipes.set(id, deleted)
+    // 标记版本
+    for (const [vid, v] of this.versions) {
+      if (v.recipeId === id) {
+        const vDeleted = structuredClone(v)
+        vDeleted.deletedAt = ts
+        this.versions.set(vid, vDeleted)
+      }
+    }
   }
 
   async softDeleteClassification(id: string): Promise<void> {
@@ -237,6 +246,14 @@ export class InMemoryRepository implements Repository {
     const restored = structuredClone(recipe)
     restored.deletedAt = null
     this.recipes.set(recipeId, restored)
+    // 恢复版本
+    for (const [vid, v] of this.versions) {
+      if (v.recipeId === recipeId) {
+        const vRestored = structuredClone(v)
+        vRestored.deletedAt = null
+        this.versions.set(vid, vRestored)
+      }
+    }
     // 若所属分类也被软删，一并恢复（避免菜谱成为孤儿）
     if (recipe.classificationId) {
       const cat = this.classifications.get(recipe.classificationId)
@@ -254,12 +271,20 @@ export class InMemoryRepository implements Repository {
     const catRestored = structuredClone(cat)
     catRestored.deletedAt = null
     this.classifications.set(classificationId, catRestored)
-    // 恢复其下被级联软删的菜谱
+    // 恢复其下被级联软删的菜谱及其版本
     for (const [rid, r] of this.recipes) {
       if (r.classificationId === classificationId && r.deletedAt !== null) {
         const recipeRestored = structuredClone(r)
         recipeRestored.deletedAt = null
         this.recipes.set(rid, recipeRestored)
+        // 恢复版本
+        for (const [vid, v] of this.versions) {
+          if (v.recipeId === rid) {
+            const vRestored = structuredClone(v)
+            vRestored.deletedAt = null
+            this.versions.set(vid, vRestored)
+          }
+        }
       }
     }
   }
