@@ -1,1 +1,1 @@
-{"root":["./src/db.ts","./src/env.d.ts","./src/main.ts","./src/app.vue","./vite.config.ts"],"version":"5.7.3"}
+{"root":["./src/db.ts","./src/env.d.ts","./src/main.ts","./src/domain/in-memory-repository.test.ts","./src/domain/in-memory-repository.ts","./src/domain/repository.ts","./src/app.vue","./vite.config.ts"],"version":"5.7.3"}
