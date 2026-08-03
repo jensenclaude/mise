@@ -1,0 +1,87 @@
+import type { CookingAttempt } from '../db'
+import type { Repository } from './repository'
+
+// ── 类型 ─────────────────────────────────────────────────
+
+/** 记制作时的输入——日期 + 可选叙述。 */
+export interface AttemptInput {
+  date: string
+  narrative: string | null
+}
+
+// ── 辅助 ─────────────────────────────────────────────────
+
+function generateId(): string {
+  return crypto.randomUUID()
+}
+
+// ── 领域服务 ─────────────────────────────────────────────
+
+/**
+ * 为菜谱记一次制作：引用 (recipeId, currentVersion.versionNumber)，
+ * 写入 Repository。narrative 可空——只记"做过一次"这个事实。
+ * 菜谱或当前版本不存在时抛错。
+ */
+export async function recordAttempt(
+  repo: Repository,
+  recipeId: string,
+  input: AttemptInput,
+): Promise<CookingAttempt> {
+  const recipe = await repo.getRecipe(recipeId)
+  if (!recipe) {
+    throw new Error(`菜谱不存在: ${recipeId}`)
+  }
+
+  const version = await repo.getVersion(recipe.currentVersionId)
+  if (!version) {
+    throw new Error(`版本不存在: ${recipe.currentVersionId}`)
+  }
+
+  const attempt: CookingAttempt = {
+    id: generateId(),
+    recipeId,
+    versionNumber: version.versionNumber,
+    date: input.date,
+    narrative: input.narrative,
+    imageRefs: [],
+  }
+
+  await repo.putAttempt(attempt)
+  return attempt
+}
+
+/**
+ * 后补/修改某条制作记录的叙述。
+ * narrative 可从空改为有内容、从有内容改为空、或改为新内容。
+ * versionNumber 不变——做的是哪个版本就是哪个版本。
+ * attempt 不存在时抛错。
+ */
+export async function updateAttemptNarrative(
+  repo: Repository,
+  attemptId: string,
+  narrative: string | null,
+): Promise<void> {
+  const attempt = await repo.getAttempt(attemptId)
+  if (!attempt) {
+    throw new Error(`制作记录不存在: ${attemptId}`)
+  }
+
+  const updated: CookingAttempt = {
+    ...attempt,
+    narrative,
+  }
+
+  await repo.putAttempt(updated)
+}
+
+/**
+ * 列出某道菜的全部制作记录，按日期倒序排列。
+ * 菜谱被软删时返回空（回收站中的 attempt 不在正常视图中展示）。
+ */
+export async function listAttempts(
+  repo: Repository,
+  recipeId: string,
+): Promise<CookingAttempt[]> {
+  const attempts = await repo.getAttemptsByRecipe(recipeId)
+  return attempts.sort((a, b) => b.date.localeCompare(a.date))
+}

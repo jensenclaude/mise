@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
-import { seedDefaults, type Recipe, type RecipeVersion, type Classification } from './db'
+import { seedDefaults, type Recipe, type RecipeVersion, type Classification, type CookingAttempt } from './db'
 import { DexieRepository } from './domain/dexie-repository'
 import { createRecipe, updateRecipe, type RecipeFormData } from './domain/recipe-service'
+import { recordAttempt, updateAttemptNarrative, listAttempts } from './domain/cooking-attempt-service'
 import RecipeList, { type RecipeListItem } from './components/RecipeList.vue'
 import RecipeForm from './components/RecipeForm.vue'
 import RecipeDetail from './components/RecipeDetail.vue'
@@ -21,6 +22,7 @@ const recipes = ref<Recipe[]>([])
 const versions = ref<Map<string, RecipeVersion>>(new Map())
 const classifications = ref<Classification[]>([])
 const existingTags = ref<string[]>([])
+const attempts = ref<CookingAttempt[]>([])
 const ready = ref(false)
 
 // ── 当前选中的菜谱与版本 ─────────────────────────────────
@@ -37,6 +39,11 @@ const selectedVersion = computed(() => {
 const selectedClassification = computed(() => {
   if (!selectedRecipe.value?.classificationId) return null
   return classifications.value.find((c) => c.id === selectedRecipe.value!.classificationId) ?? null
+})
+
+const selectedAttempts = computed(() => {
+  if (!selectedRecipe.value) return []
+  return attempts.value.filter((a) => a.recipeId === selectedRecipe.value!.id)
 })
 
 // ── 列表数据（recipe + currentVersion 配对）──────────────
@@ -99,6 +106,10 @@ async function refreshSelectedVersion() {
   }
 }
 
+async function loadAttempts(recipeId: string) {
+  attempts.value = await listAttempts(repo, recipeId)
+}
+
 onMounted(async () => {
   await seedDefaults()
   await loadData()
@@ -119,6 +130,7 @@ function showCreate() {
 function showDetail(recipeId: string) {
   selectedRecipeId.value = recipeId
   view.value = 'detail'
+  loadAttempts(recipeId)
 }
 
 function showEdit() {
@@ -135,6 +147,7 @@ async function handleCreate(data: RecipeFormData) {
   await loadData()
   selectedRecipeId.value = recipe.id
   view.value = 'detail'
+  await loadAttempts(recipe.id)
 }
 
 // ── 编辑自动保存 ─────────────────────────────────────────
@@ -155,6 +168,23 @@ async function handleDelete(recipeId: string) {
   await loadData()
   view.value = 'list'
   selectedRecipeId.value = null
+}
+
+// ── 记一次制作 ─────────────────────────────────────────────
+
+async function handleRecordAttempt(date: string, narrative: string | null) {
+  if (!selectedRecipeId.value) return
+  await recordAttempt(repo, selectedRecipeId.value, { date, narrative })
+  await loadAttempts(selectedRecipeId.value)
+}
+
+// ── 后补/修改制作记录叙述 ───────────────────────────────
+
+async function handleUpdateAttemptNarrative(attemptId: string, narrative: string | null) {
+  await updateAttemptNarrative(repo, attemptId, narrative)
+  if (selectedRecipeId.value) {
+    await loadAttempts(selectedRecipeId.value)
+  }
 }
 </script>
 
@@ -187,9 +217,12 @@ async function handleDelete(recipeId: string) {
       :recipe="selectedRecipe"
       :version="selectedVersion"
       :classification="selectedClassification"
+      :attempts="selectedAttempts"
       @edit="showEdit"
       @delete="handleDelete"
       @back="showList"
+      @record-attempt="handleRecordAttempt"
+      @update-attempt-narrative="handleUpdateAttemptNarrative"
     />
 
     <!-- 编辑视图 -->

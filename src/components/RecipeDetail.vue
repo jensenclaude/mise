@@ -1,18 +1,69 @@
 <script setup lang="ts">
-import type { Recipe, RecipeVersion, Classification } from '../db'
+import { ref } from 'vue'
+import type { Recipe, RecipeVersion, Classification, CookingAttempt } from '../db'
 import { DIFFICULTY_LABELS } from '../domain/recipe-service'
 
 const props = defineProps<{
   recipe: Recipe
   version: RecipeVersion
   classification: Classification | null
+  attempts: CookingAttempt[]
 }>()
 
 const emit = defineEmits<{
   edit: [recipeId: string]
   delete: [recipeId: string]
   back: []
+  recordAttempt: [date: string, narrative: string | null]
+  updateAttemptNarrative: [attemptId: string, narrative: string | null]
 }>()
+
+// ── 记一次制作 ───────────────────────────────────────────
+
+function today(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
+const attemptDate = ref(today())
+const attemptNarrative = ref('')
+
+function handleRecord() {
+  const narrative = attemptNarrative.value.trim()
+  emit('recordAttempt', attemptDate.value, narrative || null)
+  // 重置表单
+  attemptDate.value = today()
+  attemptNarrative.value = ''
+}
+
+// ── 后补编辑叙述 ─────────────────────────────────────────
+
+const editingId = ref<string | null>(null)
+const editingNarrative = ref('')
+
+function startEdit(attempt: CookingAttempt) {
+  editingId.value = attempt.id
+  editingNarrative.value = attempt.narrative ?? ''
+}
+
+function cancelEdit() {
+  editingId.value = null
+  editingNarrative.value = ''
+}
+
+function saveEdit() {
+  if (!editingId.value) return
+  const narrative = editingNarrative.value.trim()
+  emit('updateAttemptNarrative', editingId.value, narrative || null)
+  editingId.value = null
+  editingNarrative.value = ''
+}
+
+// ── 格式化日期 ───────────────────────────────────────────
+
+function formatDate(dateStr: string): string {
+  // dateStr 形如 "2026-01-10"，直接展示
+  return dateStr
+}
 </script>
 
 <template>
@@ -36,6 +87,7 @@ const emit = defineEmits<{
       <span v-if="version.difficulty" class="meta-item">
         难度：{{ DIFFICULTY_LABELS[version.difficulty] }}
       </span>
+      <span class="meta-item meta-count">做过 {{ attempts.length }} 次</span>
     </div>
 
     <div v-if="version.tags.length > 0" class="tag-list">
@@ -71,6 +123,64 @@ const emit = defineEmits<{
     <section v-if="version.note" class="section">
       <h2 class="section-title">备注</h2>
       <p class="note-text">{{ version.note }}</p>
+    </section>
+
+    <!-- 烹饪记录 -->
+    <section class="section">
+      <h2 class="section-title">烹饪记录</h2>
+
+      <!-- 记一次制作 -->
+      <div class="attempt-form">
+        <div class="attempt-form-row">
+          <label class="attempt-date-label">日期</label>
+          <input v-model="attemptDate" type="date" class="attempt-date-input" />
+        </div>
+        <textarea
+          v-model="attemptNarrative"
+          placeholder="叙述（可选）：发生什么、哪里失败、下次怎么改…"
+          class="attempt-narrative-input"
+          rows="2"
+        ></textarea>
+        <button class="btn-record" @click="handleRecord">记一次制作</button>
+      </div>
+
+      <!-- 制作记录列表（时间倒序） -->
+      <p v-if="attempts.length === 0" class="empty-attempts">还没有烹饪记录</p>
+      <ul v-else class="attempt-list">
+        <li v-for="attempt in attempts" :key="attempt.id" class="attempt-item">
+          <div class="attempt-item-header">
+            <span class="attempt-date">{{ formatDate(attempt.date) }}</span>
+            <button
+              v-if="editingId !== attempt.id"
+              class="btn-edit-narrative"
+              @click="startEdit(attempt)"
+            >
+              补写/编辑
+            </button>
+            <button v-else class="btn-edit-narrative" @click="cancelEdit">取消</button>
+          </div>
+
+          <!-- 非编辑态：展示叙述 -->
+          <p
+            v-if="editingId !== attempt.id"
+            class="attempt-narrative"
+            :class="{ 'narrative-empty': !attempt.narrative }"
+          >
+            {{ attempt.narrative || '未填写' }}
+          </p>
+
+          <!-- 编辑态：textarea + 保存 -->
+          <div v-else class="attempt-edit-area">
+            <textarea
+              v-model="editingNarrative"
+              placeholder="叙述（可选）"
+              class="attempt-narrative-input"
+              rows="2"
+            ></textarea>
+            <button class="btn-save-narrative" @click="saveEdit">保存</button>
+          </div>
+        </li>
+      </ul>
     </section>
   </div>
 </template>
@@ -151,6 +261,12 @@ const emit = defineEmits<{
   background: #f5f5f5;
   padding: 2px 10px;
   border-radius: 4px;
+}
+
+.meta-count {
+  background: #e3f2fd;
+  color: #1565c0;
+  font-weight: 500;
 }
 
 .tag-list {
@@ -249,5 +365,153 @@ const emit = defineEmits<{
   line-height: 1.6;
   white-space: pre-wrap;
   margin: 0;
+}
+
+/* ── 烹饪记录 ── */
+
+.attempt-form {
+  background: #fafafa;
+  border: 1px solid #eee;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 16px;
+}
+
+.attempt-form-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.attempt-date-label {
+  font-size: 14px;
+  color: #555;
+  white-space: nowrap;
+}
+
+.attempt-date-input {
+  padding: 6px 10px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 14px;
+  font-family: inherit;
+}
+
+.attempt-date-input:focus {
+  outline: none;
+  border-color: #1976d2;
+}
+
+.attempt-narrative-input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 14px;
+  font-family: inherit;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.attempt-narrative-input:focus {
+  outline: none;
+  border-color: #1976d2;
+}
+
+.btn-record {
+  background: #1976d2;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 20px;
+  font-size: 14px;
+  cursor: pointer;
+  margin-top: 8px;
+}
+
+.btn-record:hover {
+  background: #1565c0;
+}
+
+.empty-attempts {
+  color: #aaa;
+  font-size: 14px;
+  text-align: center;
+  padding: 16px 0;
+}
+
+.attempt-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.attempt-item {
+  padding: 12px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.attempt-item:last-child {
+  border-bottom: none;
+}
+
+.attempt-item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.attempt-date {
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
+}
+
+.btn-edit-narrative {
+  background: none;
+  border: none;
+  font-size: 13px;
+  color: #1976d2;
+  cursor: pointer;
+  padding: 2px 8px;
+}
+
+.btn-edit-narrative:hover {
+  text-decoration: underline;
+}
+
+.attempt-narrative {
+  font-size: 14px;
+  color: #555;
+  line-height: 1.5;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.narrative-empty {
+  color: #bbb;
+}
+
+.attempt-edit-area {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btn-save-narrative {
+  align-self: flex-start;
+  background: #1976d2;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 16px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.btn-save-narrative:hover {
+  background: #1565c0;
 }
 </style>
