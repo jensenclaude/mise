@@ -4,15 +4,25 @@ import { seedDefaults, type Recipe, type RecipeVersion, type Classification, typ
 import { DexieRepository } from './domain/dexie-repository'
 import { createRecipe, updateRecipe, type RecipeFormData } from './domain/recipe-service'
 import { recordAttempt, updateAttemptNarrative, listAttempts } from './domain/cooking-attempt-service'
+import {
+  listTrash,
+  listTrashClassifications,
+  restoreRecipe,
+  restoreClassification,
+  permanentlyDeleteRecipe,
+  permanentlyDeleteClassification,
+} from './domain/trash-service'
+import type { TrashItem } from './domain/repository'
 import RecipeList, { type RecipeListItem } from './components/RecipeList.vue'
 import RecipeForm from './components/RecipeForm.vue'
 import RecipeDetail from './components/RecipeDetail.vue'
+import TrashBin from './components/TrashBin.vue'
 
 const repo = new DexieRepository()
 
 // ── 视图状态 ─────────────────────────────────────────────
 
-type View = 'list' | 'create' | 'detail' | 'edit'
+type View = 'list' | 'create' | 'detail' | 'edit' | 'trash'
 const view = ref<View>('list')
 const selectedRecipeId = ref<string | null>(null)
 
@@ -24,6 +34,11 @@ const classifications = ref<Classification[]>([])
 const existingTags = ref<string[]>([])
 const attempts = ref<CookingAttempt[]>([])
 const ready = ref(false)
+
+// ── 回收站数据 ───────────────────────────────────────────
+
+const trashItems = ref<TrashItem[]>([])
+const trashClassifications = ref<Classification[]>([])
 
 // ── 当前选中的菜谱与版本 ─────────────────────────────────
 
@@ -170,6 +185,40 @@ async function handleDelete(recipeId: string) {
   selectedRecipeId.value = null
 }
 
+// ── 回收站 ───────────────────────────────────────────────
+
+async function loadTrash() {
+  trashItems.value = await listTrash(repo)
+  trashClassifications.value = await listTrashClassifications(repo)
+}
+
+function showTrash() {
+  view.value = 'trash'
+  loadTrash()
+}
+
+async function handleRestoreRecipe(recipeId: string) {
+  await restoreRecipe(repo, recipeId)
+  await loadTrash()
+  await loadData()
+}
+
+async function handlePermanentlyDeleteRecipe(recipeId: string) {
+  await permanentlyDeleteRecipe(repo, recipeId)
+  await loadTrash()
+}
+
+async function handleRestoreClassification(classificationId: string) {
+  await restoreClassification(repo, classificationId)
+  await loadTrash()
+  await loadData()
+}
+
+async function handlePermanentlyDeleteClassification(classificationId: string) {
+  await permanentlyDeleteClassification(repo, classificationId)
+  await loadTrash()
+}
+
 // ── 记一次制作 ─────────────────────────────────────────────
 
 async function handleRecordAttempt(date: string, narrative: string | null) {
@@ -193,13 +242,15 @@ async function handleUpdateAttemptNarrative(attemptId: string, narrative: string
     <p v-if="!ready">加载中…</p>
 
     <!-- 列表视图 -->
-    <RecipeList
-      v-else-if="view === 'list'"
-      :items="listItems"
-      :classifications="classifications"
-      @select="showDetail"
-      @create="showCreate"
-    />
+    <div v-else-if="view === 'list'" class="list-wrapper">
+      <RecipeList
+        :items="listItems"
+        :classifications="classifications"
+        @select="showDetail"
+        @create="showCreate"
+      />
+      <button class="btn-trash-nav" @click="showTrash">回收站</button>
+    </div>
 
     <!-- 新建视图 -->
     <RecipeForm
@@ -235,6 +286,18 @@ async function handleUpdateAttemptNarrative(attemptId: string, narrative: string
       @change="handleEditChange"
       @back="showList"
     />
+
+    <!-- 回收站视图 -->
+    <TrashBin
+      v-else-if="view === 'trash'"
+      :trash-items="trashItems"
+      :trash-classifications="trashClassifications"
+      @restore-recipe="handleRestoreRecipe"
+      @permanently-delete-recipe="handlePermanentlyDeleteRecipe"
+      @restore-classification="handleRestoreClassification"
+      @permanently-delete-classification="handlePermanentlyDeleteClassification"
+      @back="showList"
+    />
   </main>
 </template>
 
@@ -253,5 +316,24 @@ main {
   max-width: 640px;
   margin: 0 auto;
   padding: 0 16px;
+}
+
+.list-wrapper {
+  position: relative;
+}
+
+.btn-trash-nav {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  background: #757575;
+  color: #fff;
+  border: none;
+  border-radius: 20px;
+  padding: 8px 20px;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  z-index: 10;
 }
 </style>

@@ -82,6 +82,16 @@ export class DexieRepository implements Repository {
   }
 
   async deleteClassification(id: string): Promise<void> {
+    // 级联永久删除子分类（树语义级联）
+    const children = await db.classifications.where('parentId').equals(id).toArray()
+    for (const child of children) {
+      await this.deleteClassification(child.id)
+    }
+    // 级联永久删除其下菜谱（含版本与制作记录）
+    const recipes = await db.recipes.where('classificationId').equals(id).toArray()
+    for (const r of recipes) {
+      await this.deleteRecipe(r.id)
+    }
     await db.classifications.delete(id)
   }
 
@@ -118,6 +128,22 @@ export class DexieRepository implements Repository {
   }
 
   // ── 搜索 ──
+
+  /** 遍历指定分类的子分类，对满足 predicate 的子分类执行 action。 */
+  private async forEachChild(
+    parentId: string,
+    predicate: (c: Classification) => boolean,
+    action: (childId: string) => Promise<void>,
+  ): Promise<void> {
+    const children = await db.classifications
+      .where('parentId')
+      .equals(parentId)
+      .filter(predicate)
+      .toArray()
+    for (const child of children) {
+      await action(child.id)
+    }
+  }
 
   private normalizeQuery(query: string): string {
     return query.trim().toLowerCase()
@@ -183,15 +209,8 @@ export class DexieRepository implements Repository {
     const cat = await db.classifications.get(id)
     if (!cat) return
     await db.classifications.update(id, { deletedAt: new Date().toISOString() })
-    // 级联软删子分类（树语义，兼容未来嵌套）
-    const children = await db.classifications
-      .where('parentId')
-      .equals(id)
-      .filter((c) => c.deletedAt === null)
-      .toArray()
-    for (const child of children) {
-      await this.softDeleteClassification(child.id)
-    }
+    // 级联软删子分类（树语义级联）
+    await this.forEachChild(id, (c) => c.deletedAt === null, (cid) => this.softDeleteClassification(cid))
     // 级联软删其下活跃菜谱
     const affected = await db.recipes
       .where('classificationId')
@@ -227,40 +246,22 @@ export class DexieRepository implements Repository {
     for (const v of versions) {
       await db.versions.update(v.id, { deletedAt: null })
     }
-    // 若所属分类也被软删，一并恢复
-    if (recipe.classificationId) {
-      const cat = await db.classifications.get(recipe.classificationId)
-      if (cat && cat.deletedAt !== null) {
-        await db.classifications.update(cat.id, { deletedAt: null })
-      }
-    }
   }
 
   async restoreClassificationFromTrash(classificationId: string): Promise<void> {
     const cat = await db.classifications.get(classificationId)
     if (!cat || cat.deletedAt === null) return
     await db.classifications.update(classificationId, { deletedAt: null })
-    // 恢复子分类（树语义，兼容未来嵌套）
-    const children = await db.classifications
-      .where('parentId')
-      .equals(classificationId)
-      .filter((c) => c.deletedAt !== null)
-      .toArray()
-    for (const child of children) {
-      await this.restoreClassificationFromTrash(child.id)
-    }
-    // 恢复其下被级联软删的菜谱及其版本
+    // 恢复子分类（树语义级联）
+    await this.forEachChild(classificationId, (c) => c.deletedAt !== null, (cid) => this.restoreClassificationFromTrash(cid))
+    // 恢复其下被级联软删的菜谱（委托 restoreFromTrash 恢复菜谱及其版本）
     const affected = await db.recipes
       .where('classificationId')
       .equals(classificationId)
       .filter((r) => r.deletedAt !== null)
       .toArray()
     for (const r of affected) {
-      await db.recipes.update(r.id, { deletedAt: null })
-      const versions = await db.versions.where('recipeId').equals(r.id).toArray()
-      for (const v of versions) {
-        await db.versions.update(v.id, { deletedAt: null })
-      }
+      await this.restoreFromTrash(r.id)
     }
   }
 

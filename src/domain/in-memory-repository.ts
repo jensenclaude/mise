@@ -108,6 +108,16 @@ export class InMemoryRepository implements Repository {
   }
 
   async deleteClassification(id: string): Promise<void> {
+    // 级联永久删除子分类（树语义级联）
+    const children = [...this.classifications.values()].filter((c) => c.parentId === id)
+    for (const child of children) {
+      await this.deleteClassification(child.id)
+    }
+    // 级联永久删除其下菜谱（含版本与制作记录）
+    const recipes = [...this.recipes.values()].filter((r) => r.classificationId === id)
+    for (const r of recipes) {
+      await this.deleteRecipe(r.id)
+    }
     this.classifications.delete(id)
   }
 
@@ -144,6 +154,19 @@ export class InMemoryRepository implements Repository {
   }
 
   // ── 搜索 ──
+
+  /** 遍历指定分类的子分类，对满足 predicate 的子分类执行 action。 */
+  private async forEachChild(
+    parentId: string,
+    predicate: (c: Classification) => boolean,
+    action: (childId: string) => Promise<void>,
+  ): Promise<void> {
+    for (const [cid, c] of this.classifications) {
+      if (c.parentId === parentId && predicate(c)) {
+        await action(cid)
+      }
+    }
+  }
 
   /** 将查询字符串归一化：trim + toLowerCase。 */
   private normalizeQuery(query: string): string {
@@ -218,12 +241,8 @@ export class InMemoryRepository implements Repository {
     const deleted = structuredClone(cat)
     deleted.deletedAt = ts
     this.classifications.set(id, deleted)
-    // 级联软删子分类（树语义，兼容未来嵌套）
-    for (const [cid, c] of this.classifications) {
-      if (c.parentId === id && c.deletedAt === null) {
-        await this.softDeleteClassification(cid)
-      }
-    }
+    // 级联软删子分类（树语义级联）
+    await this.forEachChild(id, (c) => c.deletedAt === null, (cid) => this.softDeleteClassification(cid))
     // 级联软删其下活跃菜谱
     for (const [rid, r] of this.recipes) {
       if (r.classificationId === id && r.deletedAt === null) {
@@ -261,15 +280,6 @@ export class InMemoryRepository implements Repository {
         this.versions.set(vid, vRestored)
       }
     }
-    // 若所属分类也被软删，一并恢复（避免菜谱成为孤儿）
-    if (recipe.classificationId) {
-      const cat = this.classifications.get(recipe.classificationId)
-      if (cat && cat.deletedAt !== null) {
-        const catRestored = structuredClone(cat)
-        catRestored.deletedAt = null
-        this.classifications.set(cat.id, catRestored)
-      }
-    }
   }
 
   async restoreClassificationFromTrash(classificationId: string): Promise<void> {
@@ -278,26 +288,12 @@ export class InMemoryRepository implements Repository {
     const catRestored = structuredClone(cat)
     catRestored.deletedAt = null
     this.classifications.set(classificationId, catRestored)
-    // 恢复子分类（树语义，兼容未来嵌套）
-    for (const [cid, c] of this.classifications) {
-      if (c.parentId === classificationId && c.deletedAt !== null) {
-        await this.restoreClassificationFromTrash(cid)
-      }
-    }
-    // 恢复其下被级联软删的菜谱及其版本
+    // 恢复子分类（树语义级联）
+    await this.forEachChild(classificationId, (c) => c.deletedAt !== null, (cid) => this.restoreClassificationFromTrash(cid))
+    // 恢复其下被级联软删的菜谱（委托 restoreFromTrash 恢复菜谱及其版本）
     for (const [rid, r] of this.recipes) {
       if (r.classificationId === classificationId && r.deletedAt !== null) {
-        const recipeRestored = structuredClone(r)
-        recipeRestored.deletedAt = null
-        this.recipes.set(rid, recipeRestored)
-        // 恢复版本
-        for (const [vid, v] of this.versions) {
-          if (v.recipeId === rid) {
-            const vRestored = structuredClone(v)
-            vRestored.deletedAt = null
-            this.versions.set(vid, vRestored)
-          }
-        }
+        await this.restoreFromTrash(rid)
       }
     }
   }

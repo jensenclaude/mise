@@ -1,64 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { InMemoryRepository } from './in-memory-repository'
-import type { Recipe, RecipeVersion, CookingAttempt, Classification } from '../db'
+import { makeClassification, makeRecipe, makeVersion, makeAttempt } from './test-helpers'
 import type { Repository } from './repository'
-
-// ── 测试夹具 ─────────────────────────────────────────────
-
-function makeRecipe(overrides: Partial<Recipe> = {}): Recipe {
-  return {
-    id: 'recipe-1',
-    currentVersionId: 'v1',
-    classificationId: null,
-    collectionIds: [],
-    createdAt: '2026-01-01T00:00:00.000Z',
-    deletedAt: null,
-    ...overrides,
-  }
-}
-
-function makeVersion(overrides: Partial<RecipeVersion> = {}): RecipeVersion {
-  return {
-    id: 'v1',
-    recipeId: 'recipe-1',
-    versionNumber: 1,
-    title: '番茄炒蛋',
-    description: null,
-    ingredients: [{ name: '番茄', amount: 2, unit: '个', optional: false }],
-    steps: [{ order: 1, description: '打蛋', duration: null, imageRefs: [] }],
-    tags: [],
-    coverImageRefs: [],
-    cookingTime: 15,
-    difficulty: 'easy',
-    note: null,
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-    deletedAt: null,
-    ...overrides,
-  }
-}
-
-function makeAttempt(overrides: Partial<CookingAttempt> = {}): CookingAttempt {
-  return {
-    id: 'a1',
-    recipeId: 'recipe-1',
-    versionNumber: 1,
-    date: '2026-01-02T00:00:00.000Z',
-    narrative: null,
-    imageRefs: [],
-    ...overrides,
-  }
-}
-
-function makeClassification(overrides: Partial<Classification> = {}): Classification {
-  return {
-    id: 'cat-1',
-    name: '家常菜',
-    parentId: null,
-    deletedAt: null,
-    ...overrides,
-  }
-}
 
 describe('InMemoryRepository', () => {
   let repo: Repository
@@ -255,25 +198,6 @@ describe('InMemoryRepository', () => {
 
       const trash = await repo.listTrash()
       expect(trash).toHaveLength(0)
-    })
-
-    it('restoreFromTrash 恢复菜谱时一并恢复被软删的分类', async () => {
-      await repo.putClassification(makeClassification({ id: 'cat-1', name: '肉类' }))
-      await repo.putRecipe(
-        makeRecipe({ id: 'r1', currentVersionId: 'v1', classificationId: 'cat-1' }),
-      )
-      await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1' }))
-
-      await repo.softDeleteClassification('cat-1')
-      await repo.restoreFromTrash('r1')
-
-      const active = await repo.getRecipes()
-      expect(active).toHaveLength(1)
-      expect(active[0].id).toBe('r1')
-
-      const cats = await repo.getClassifications()
-      expect(cats).toHaveLength(1)
-      expect(cats[0].id).toBe('cat-1')
     })
 
     it('软删菜谱后 getVersionsByRecipe / getAttemptsByRecipe 返回空', async () => {

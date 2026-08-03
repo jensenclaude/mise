@@ -10,57 +10,10 @@ import {
   restoreRecipe,
   restoreClassification,
   permanentlyDeleteRecipe,
+  permanentlyDeleteClassification,
 } from './trash-service'
-import { makeClassification, fullFormData } from './test-helpers'
+import { makeClassification, makeRecipe, makeVersion, makeAttempt, fullFormData } from './test-helpers'
 import type { Repository } from './repository'
-import type { Recipe, RecipeVersion, CookingAttempt } from '../db'
-
-// ── 测试夹具 ─────────────────────────────────────────────
-
-function makeRecipe(overrides: Partial<Recipe> = {}): Recipe {
-  return {
-    id: 'recipe-1',
-    currentVersionId: 'v1',
-    classificationId: null,
-    collectionIds: [],
-    createdAt: '2026-01-01T00:00:00.000Z',
-    deletedAt: null,
-    ...overrides,
-  }
-}
-
-function makeVersion(overrides: Partial<RecipeVersion> = {}): RecipeVersion {
-  return {
-    id: 'v1',
-    recipeId: 'recipe-1',
-    versionNumber: 1,
-    title: '番茄炒蛋',
-    description: null,
-    ingredients: [{ name: '番茄', amount: 2, unit: '个', optional: false }],
-    steps: [{ order: 1, description: '打蛋', duration: null, imageRefs: [] }],
-    tags: [],
-    coverImageRefs: [],
-    cookingTime: 15,
-    difficulty: 'easy',
-    note: null,
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-    deletedAt: null,
-    ...overrides,
-  }
-}
-
-function makeAttempt(overrides: Partial<CookingAttempt> = {}): CookingAttempt {
-  return {
-    id: 'a1',
-    recipeId: 'recipe-1',
-    versionNumber: 1,
-    date: '2026-01-02T00:00:00.000Z',
-    narrative: null,
-    imageRefs: [],
-    ...overrides,
-  }
-}
 
 describe('TrashService', () => {
   let repo: Repository
@@ -175,22 +128,6 @@ describe('TrashService', () => {
       expect(trash).toHaveLength(0)
     })
 
-    it('恢复菜谱时若所属分类也被软删，一并恢复', async () => {
-      await repo.putClassification(makeClassification({ id: 'cat-1', name: '肉类' }))
-      await repo.putRecipe(
-        makeRecipe({ id: 'r1', currentVersionId: 'v1', classificationId: 'cat-1' }),
-      )
-      await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1' }))
-
-      await trashClassification(repo, 'cat-1')
-      await restoreRecipe(repo, 'r1')
-
-      const cats = await repo.getClassifications()
-      expect(cats).toHaveLength(1)
-      expect(cats[0].id).toBe('cat-1')
-      expect(cats[0].deletedAt).toBeNull()
-    })
-
     it('恢复不在回收站的菜谱时不操作', async () => {
       await repo.putRecipe(makeRecipe({ id: 'r1', currentVersionId: 'v1' }))
       await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1' }))
@@ -227,6 +164,18 @@ describe('TrashService', () => {
 
     it('彻底删除不存在的菜谱时不抛错', async () => {
       await expect(permanentlyDeleteRecipe(repo, 'nonexistent')).resolves.not.toThrow()
+    })
+
+    it('彻底删除活跃菜谱时不操作（须先进回收站）', async () => {
+      await repo.putRecipe(makeRecipe({ id: 'r1', currentVersionId: 'v1' }))
+      await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1' }))
+
+      await permanentlyDeleteRecipe(repo, 'r1')
+
+      // 活跃菜谱仍在
+      expect(await repo.getRecipe('r1')).toBeDefined()
+      const active = await repo.getRecipes()
+      expect(active).toHaveLength(1)
     })
   })
 
@@ -501,6 +450,57 @@ describe('TrashService', () => {
       expect(trashCats[0].id).toBe('cat-2') // 3月
       expect(trashCats[1].id).toBe('cat-3') // 2月
       expect(trashCats[2].id).toBe('cat-1') // 1月
+    })
+  })
+
+  // ── 切片 8：彻底删除分类 ──
+  describe('permanentlyDeleteClassification', () => {
+    it('彻底删除分类及其子树（子分类 + 菜谱 + 版本 + CookingAttempt）', async () => {
+      // 嵌套结构：肉类 → 牛肉
+      await repo.putClassification(makeClassification({ id: 'cat-meat', name: '肉类' }))
+      await repo.putClassification(
+        makeClassification({ id: 'cat-beef', name: '牛肉', parentId: 'cat-meat' }),
+      )
+      await repo.putRecipe(
+        makeRecipe({ id: 'r1', currentVersionId: 'v1', classificationId: 'cat-meat' }),
+      )
+      await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1' }))
+      await repo.putAttempt(makeAttempt({ id: 'a1', recipeId: 'r1' }))
+      await repo.putRecipe(
+        makeRecipe({ id: 'r2', currentVersionId: 'v2', classificationId: 'cat-beef' }),
+      )
+      await repo.putVersion(makeVersion({ id: 'v2', recipeId: 'r2' }))
+
+      await trashClassification(repo, 'cat-meat')
+      await permanentlyDeleteClassification(repo, 'cat-meat')
+
+      // 全部永久消失
+      expect(await repo.getClassification('cat-meat')).toBeUndefined()
+      expect(await repo.getClassification('cat-beef')).toBeUndefined()
+      expect(await repo.getRecipe('r1')).toBeUndefined()
+      expect(await repo.getRecipe('r2')).toBeUndefined()
+      expect(await repo.getVersion('v1')).toBeUndefined()
+      expect(await repo.getVersion('v2')).toBeUndefined()
+      expect(await repo.getAttempt('a1')).toBeUndefined()
+
+      // 回收站清空
+      expect(await listTrash(repo)).toHaveLength(0)
+      expect(await listTrashClassifications(repo)).toHaveLength(0)
+    })
+
+    it('彻底删除不存在的分类时不抛错', async () => {
+      await expect(permanentlyDeleteClassification(repo, 'nonexistent')).resolves.not.toThrow()
+    })
+
+    it('彻底删除活跃分类时不操作（须先进回收站）', async () => {
+      await repo.putClassification(makeClassification({ id: 'cat-1', name: '肉类' }))
+
+      await permanentlyDeleteClassification(repo, 'cat-1')
+
+      // 活跃分类仍在
+      expect(await repo.getClassification('cat-1')).toBeDefined()
+      const cats = await repo.getClassifications()
+      expect(cats).toHaveLength(1)
     })
   })
 })
