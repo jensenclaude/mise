@@ -7,6 +7,7 @@ import type {
   BinaryAsset,
 } from '../db'
 import type { Repository, BackupSnapshot } from './repository'
+import { blobToBase64, base64ToBlob } from './utils'
 
 // ── 类型 ─────────────────────────────────────────────────
 
@@ -28,31 +29,6 @@ export interface BackupFile {
   classifications: Classification[]
   collections: Collection[]
   assets: SerializableBinaryAsset[]
-}
-
-// ── Blob ↔ base64 转换 ──────────────────────────────────
-
-/** 将 Blob 转为 base64 字符串与 MIME type。 */
-async function blobToBase64(blob: Blob): Promise<{ dataBase64: string; type: string }> {
-  const buffer = await blob.arrayBuffer()
-  const bytes = new Uint8Array(buffer)
-  let binary = ''
-  const chunkSize = 0x8000 // 32KB 分块，避免 spread 参数上限
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, Math.min(i + chunkSize, bytes.length))
-    binary += String.fromCharCode(...chunk)
-  }
-  return { dataBase64: btoa(binary), type: blob.type }
-}
-
-/** 将 base64 字符串与 MIME type 转回 Blob。 */
-function base64ToBlob(dataBase64: string, type: string): Blob {
-  const binary = atob(dataBase64)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i)
-  }
-  return new Blob([bytes], { type })
 }
 
 // ── 领域服务 ─────────────────────────────────────────────
@@ -93,13 +69,6 @@ export function serializeBackup(backup: BackupFile): string {
 }
 
 /**
- * 校验值是否为数组。
- */
-function isArray(value: unknown): value is unknown[] {
-  return Array.isArray(value)
-}
-
-/**
  * 校验值是否为字符串。
  */
 function isString(value: unknown): value is string {
@@ -112,6 +81,128 @@ function isString(value: unknown): value is string {
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
+
+/**
+ * 校验值是否为字符串数组。
+ */
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((v) => typeof v === 'string')
+}
+
+/**
+ * 校验值是否为可空字符串。
+ */
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === 'string'
+}
+
+/**
+ * 校验值是否为可空数字。
+ */
+function isNullableNumber(value: unknown): value is number | null {
+  return value === null || typeof value === 'number'
+}
+
+/**
+ * 校验元素是否为结构合法的 Recipe（浅层校验关键字段类型）。
+ */
+function isValidRecipe(item: unknown): item is Recipe {
+  if (!isObject(item)) return false
+  return (
+    isString(item.id) &&
+    isString(item.currentVersionId) &&
+    isNullableString(item.classificationId) &&
+    Array.isArray(item.collectionIds) &&
+    isString(item.createdAt) &&
+    isNullableString(item.deletedAt)
+  )
+}
+
+/**
+ * 校验元素是否为结构合法的 RecipeVersion（浅层校验关键字段类型）。
+ */
+function isValidVersion(item: unknown): item is RecipeVersion {
+  if (!isObject(item)) return false
+  return (
+    isString(item.id) &&
+    isString(item.recipeId) &&
+    typeof item.versionNumber === 'number' &&
+    isString(item.title) &&
+    isNullableString(item.description) &&
+    Array.isArray(item.ingredients) &&
+    Array.isArray(item.steps) &&
+    Array.isArray(item.tags) &&
+    Array.isArray(item.coverImageRefs) &&
+    isNullableNumber(item.cookingTime) &&
+    isNullableString(item.note) &&
+    isString(item.createdAt) &&
+    isString(item.updatedAt) &&
+    isNullableString(item.deletedAt)
+  )
+}
+
+/**
+ * 校验元素是否为结构合法的 CookingAttempt（浅层校验关键字段类型）。
+ */
+function isValidAttempt(item: unknown): item is CookingAttempt {
+  if (!isObject(item)) return false
+  return (
+    isString(item.id) &&
+    isString(item.recipeId) &&
+    typeof item.versionNumber === 'number' &&
+    isString(item.date) &&
+    isNullableString(item.narrative) &&
+    Array.isArray(item.imageRefs)
+  )
+}
+
+/**
+ * 校验元素是否为结构合法的 Classification（浅层校验关键字段类型）。
+ */
+function isValidClassification(item: unknown): item is Classification {
+  if (!isObject(item)) return false
+  return (
+    isString(item.id) &&
+    isString(item.name) &&
+    isNullableString(item.parentId) &&
+    isNullableString(item.deletedAt)
+  )
+}
+
+/**
+ * 校验元素是否为结构合法的 Collection（浅层校验关键字段类型）。
+ */
+function isValidCollection(item: unknown): item is Collection {
+  if (!isObject(item)) return false
+  return (
+    isString(item.id) &&
+    isString(item.name) &&
+    typeof item.isDefault === 'boolean'
+  )
+}
+
+/**
+ * 校验元素是否为结构合法的 SerializableBinaryAsset（浅层校验关键字段类型）。
+ */
+function isValidSerializableAsset(item: unknown): item is SerializableBinaryAsset {
+  if (!isObject(item)) return false
+  return (
+    isString(item.id) &&
+    isString(item.dataBase64) &&
+    isString(item.type) &&
+    isString(item.createdAt)
+  )
+}
+
+/** BackupSnapshot 的全部表名——从接口键派生，避免多处重复枚举。 */
+const SNAPSHOT_KEYS = Object.keys({
+  recipes: [] as Recipe[],
+  versions: [] as RecipeVersion[],
+  attempts: [] as CookingAttempt[],
+  classifications: [] as Classification[],
+  collections: [] as Collection[],
+  assets: [] as SerializableBinaryAsset[],
+}) as Array<keyof BackupSnapshot>
 
 /**
  * 解析 JSON 字符串为 BackupFile，校验结构合法性。
@@ -137,29 +228,47 @@ export function parseBackup(json: string): BackupFile {
     throw new Error('备份文件格式错误：缺少 exportedAt 字段')
   }
 
-  const requiredArrays: Array<keyof BackupFile> = [
-    'recipes',
-    'versions',
-    'attempts',
-    'classifications',
-    'collections',
-    'assets',
-  ]
-  for (const key of requiredArrays) {
-    if (!isArray(data[key])) {
+  for (const key of SNAPSHOT_KEYS) {
+    if (!Array.isArray(data[key])) {
       throw new Error(`备份文件格式错误：缺少 ${key} 数组`)
     }
+  }
+
+  const recipes = data.recipes as unknown[]
+  const versions = data.versions as unknown[]
+  const attempts = data.attempts as unknown[]
+  const classifications = data.classifications as unknown[]
+  const collections = data.collections as unknown[]
+  const assets = data.assets as unknown[]
+
+  if (!recipes.every(isValidRecipe)) {
+    throw new Error('备份文件格式错误：recipes 数组包含非法元素')
+  }
+  if (!versions.every(isValidVersion)) {
+    throw new Error('备份文件格式错误：versions 数组包含非法元素')
+  }
+  if (!attempts.every(isValidAttempt)) {
+    throw new Error('备份文件格式错误：attempts 数组包含非法元素')
+  }
+  if (!classifications.every(isValidClassification)) {
+    throw new Error('备份文件格式错误：classifications 数组包含非法元素')
+  }
+  if (!collections.every(isValidCollection)) {
+    throw new Error('备份文件格式错误：collections 数组包含非法元素')
+  }
+  if (!assets.every(isValidSerializableAsset)) {
+    throw new Error('备份文件格式错误：assets 数组包含非法元素')
   }
 
   return {
     version: 1,
     exportedAt: data.exportedAt,
-    recipes: data.recipes as Recipe[],
-    versions: data.versions as RecipeVersion[],
-    attempts: data.attempts as CookingAttempt[],
-    classifications: data.classifications as Classification[],
-    collections: data.collections as Collection[],
-    assets: data.assets as SerializableBinaryAsset[],
+    recipes,
+    versions,
+    attempts,
+    classifications,
+    collections,
+    assets,
   }
 }
 

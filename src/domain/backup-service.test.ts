@@ -109,6 +109,45 @@ describe('BackupService', () => {
       const stew2 = await repo2.getClassification('cat-stew')
       expect(stew2?.parentId).toBe('cat-beef')
     })
+
+    it('导出→清空→导入后，同一 repo 数据与导出前完全一致', async () => {
+      // 填入所有表的数据（含回收站状态）
+      await repo.putClassification(makeClassification({ id: 'cat-1', name: '家常菜' }))
+      await repo.putRecipe(makeRecipe({ id: 'r1', currentVersionId: 'v1', classificationId: 'cat-1' }))
+      await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1', title: '番茄炒蛋' }))
+      await repo.putAttempt(makeAttempt({ id: 'a1', recipeId: 'r1', narrative: '太咸了' }))
+      await repo.putCollection(makeCollection({ id: 'col-1', name: '我的最爱' }))
+
+      // 导出快照
+      const snapshot = await repo.exportAll()
+
+      // 清空同一 repo（用空快照导入）
+      await repo.importAll({
+        recipes: [],
+        versions: [],
+        attempts: [],
+        classifications: [],
+        collections: [],
+        assets: [],
+      })
+
+      // 确认清空
+      expect(await repo.getRecipes()).toHaveLength(0)
+
+      // 从导出前的快照还原
+      await repo.importAll(snapshot)
+
+      // 逐表验证与导出前一致
+      expect(await repo.getRecipe('r1')).toEqual(snapshot.recipes.find((r) => r.id === 'r1'))
+      expect(await repo.getVersion('v1')).toEqual(snapshot.versions.find((v) => v.id === 'v1'))
+      expect(await repo.getAttempt('a1')).toEqual(snapshot.attempts.find((a) => a.id === 'a1'))
+      expect(await repo.getClassification('cat-1')).toEqual(
+        snapshot.classifications.find((c) => c.id === 'cat-1'),
+      )
+      expect(await repo.getCollection('col-1')).toEqual(
+        snapshot.collections.find((c) => c.id === 'col-1'),
+      )
+    })
   })
 
   // ── 切片 2：BinaryAsset 往返 ──
