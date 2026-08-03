@@ -1,37 +1,207 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { db, type Recipe, type RecipeVersion } from './db'
+import { ref, onMounted, computed } from 'vue'
+import { seedDefaults, type Recipe, type RecipeVersion, type Classification } from './db'
+import { DexieRepository } from './domain/dexie-repository'
+import { createRecipe, updateRecipe, type RecipeFormData } from './domain/recipe-service'
+import RecipeList, { type RecipeListItem } from './components/RecipeList.vue'
+import RecipeForm from './components/RecipeForm.vue'
+import RecipeDetail from './components/RecipeDetail.vue'
+
+const repo = new DexieRepository()
+
+// ── 视图状态 ─────────────────────────────────────────────
+
+type View = 'list' | 'create' | 'detail' | 'edit'
+const view = ref<View>('list')
+const selectedRecipeId = ref<string | null>(null)
+
+// ── 数据 ─────────────────────────────────────────────────
 
 const recipes = ref<Recipe[]>([])
-const versions = ref<RecipeVersion[]>([])
+const versions = ref<Map<string, RecipeVersion>>(new Map())
+const classifications = ref<Classification[]>([])
+const existingTags = ref<string[]>([])
 const ready = ref(false)
 
+// ── 当前选中的菜谱与版本 ─────────────────────────────────
+
+const selectedRecipe = computed(() =>
+  recipes.value.find((r) => r.id === selectedRecipeId.value) ?? null,
+)
+
+const selectedVersion = computed(() => {
+  if (!selectedRecipe.value) return null
+  return versions.value.get(selectedRecipe.value.currentVersionId) ?? null
+})
+
+const selectedClassification = computed(() => {
+  if (!selectedRecipe.value?.classificationId) return null
+  return classifications.value.find((c) => c.id === selectedRecipe.value!.classificationId) ?? null
+})
+
+// ── 列表数据（recipe + currentVersion 配对）──────────────
+
+const listItems = computed<RecipeListItem[]>(() => {
+  return recipes.value
+    .map((recipe) => {
+      const version = versions.value.get(recipe.currentVersionId)
+      return version ? { recipe, version } : null
+    })
+    .filter((item): item is RecipeListItem => item !== null)
+})
+
+// ── 编辑模式初始数据 ─────────────────────────────────────
+
+const editInitialData = computed<RecipeFormData | null>(() => {
+  if (!selectedVersion.value) return null
+  const v = selectedVersion.value
+  return {
+    title: v.title,
+    description: v.description,
+    ingredients: v.ingredients.map((ing) => ({ ...ing })),
+    steps: v.steps.map((s) => ({ ...s, imageRefs: [...s.imageRefs] })),
+    classificationId: selectedRecipe.value?.classificationId ?? null,
+    tags: [...v.tags],
+    cookingTime: v.cookingTime,
+    difficulty: v.difficulty,
+    note: v.note,
+  }
+})
+
+// ── 数据加载 ─────────────────────────────────────────────
+
+async function loadData() {
+  const [allRecipes, allClassifications, allTags] = await Promise.all([
+    repo.getRecipes(),
+    repo.getClassifications(),
+    repo.getAllTags(),
+  ])
+  recipes.value = allRecipes
+
+  // 取每个菜谱的当前版本
+  const versionMap = new Map<string, RecipeVersion>()
+  for (const r of allRecipes) {
+    const v = await repo.getVersion(r.currentVersionId)
+    if (v) versionMap.set(v.id, v)
+  }
+  versions.value = versionMap
+
+  classifications.value = allClassifications
+  existingTags.value = allTags
+}
+
+async function refreshSelectedVersion() {
+  if (!selectedRecipe.value) return
+  const v = await repo.getVersion(selectedRecipe.value.currentVersionId)
+  if (v) {
+    versions.value.set(v.id, v)
+    versions.value = new Map(versions.value)
+  }
+}
+
 onMounted(async () => {
-  recipes.value = await db.recipes.toArray()
-  // 取所有菜的当前版本用于展示
-  const currentIds = recipes.value.map((r) => r.currentVersionId)
-  versions.value = await db.versions.bulkGet(currentIds).then((vs) =>
-    vs.filter((v): v is RecipeVersion => v !== undefined),
-  )
+  await seedDefaults()
+  await loadData()
   ready.value = true
 })
+
+// ── 导航 ─────────────────────────────────────────────────
+
+function showList() {
+  view.value = 'list'
+  selectedRecipeId.value = null
+}
+
+function showCreate() {
+  view.value = 'create'
+}
+
+function showDetail(recipeId: string) {
+  selectedRecipeId.value = recipeId
+  view.value = 'detail'
+}
+
+function showEdit() {
+  if (selectedRecipeId.value) {
+    view.value = 'edit'
+  }
+}
+
+// ── 创建菜谱 ─────────────────────────────────────────────
+
+async function handleCreate(data: RecipeFormData) {
+  const { recipe } = await createRecipe(repo, data)
+  // 刷新数据
+  await loadData()
+  selectedRecipeId.value = recipe.id
+  view.value = 'detail'
+}
+
+// ── 编辑自动保存 ─────────────────────────────────────────
+
+async function handleEditChange(data: RecipeFormData) {
+  if (!selectedRecipeId.value) return
+  await updateRecipe(repo, selectedRecipeId.value, data)
+  // 刷新当前选中菜谱的版本数据
+  await refreshSelectedVersion()
+  // 刷新标签列表（可能新增了标签）
+  existingTags.value = await repo.getAllTags()
+}
+
+// ── 删除菜谱（软删）─────────────────────────────────────
+
+async function handleDelete(recipeId: string) {
+  await repo.softDeleteRecipe(recipeId)
+  await loadData()
+  view.value = 'list'
+  selectedRecipeId.value = null
+}
 </script>
 
 <template>
   <main>
-    <h1>MiSE</h1>
-    <p class="tagline">个人专属菜谱</p>
-
     <p v-if="!ready">加载中…</p>
-    <p v-else-if="recipes.length === 0">还没有菜谱，点「新建菜谱」开始记录。</p>
 
-    <ul v-else class="recipe-list">
-      <li v-for="r in recipes" :key="r.id">
-        <span class="title">
-          {{ versions.find((v) => v.id === r.currentVersionId)?.title ?? '（未知版本）' }}
-        </span>
-      </li>
-    </ul>
+    <!-- 列表视图 -->
+    <RecipeList
+      v-else-if="view === 'list'"
+      :items="listItems"
+      :classifications="classifications"
+      @select="showDetail"
+      @create="showCreate"
+    />
+
+    <!-- 新建视图 -->
+    <RecipeForm
+      v-else-if="view === 'create'"
+      mode="create"
+      :classifications="classifications"
+      :existing-tags="existingTags"
+      @submit="handleCreate"
+      @back="showList"
+    />
+
+    <!-- 详情视图 -->
+    <RecipeDetail
+      v-else-if="view === 'detail' && selectedRecipe && selectedVersion"
+      :recipe="selectedRecipe"
+      :version="selectedVersion"
+      :classification="selectedClassification"
+      @edit="showEdit"
+      @delete="handleDelete"
+      @back="showList"
+    />
+
+    <!-- 编辑视图 -->
+    <RecipeForm
+      v-else-if="view === 'edit' && editInitialData"
+      mode="edit"
+      :initial-data="editInitialData"
+      :classifications="classifications"
+      :existing-tags="existingTags"
+      @change="handleEditChange"
+      @back="showList"
+    />
   </main>
 </template>
 
@@ -49,31 +219,6 @@ body {
 main {
   max-width: 640px;
   margin: 0 auto;
-  padding: 24px 16px;
-}
-
-h1 {
-  font-size: 28px;
-  margin: 0 0 4px;
-}
-
-.tagline {
-  color: #888;
-  margin: 0 0 24px;
-}
-
-.recipe-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.recipe-list li {
-  padding: 12px 0;
-  border-bottom: 1px solid #eee;
-}
-
-.title {
-  font-size: 16px;
+  padding: 0 16px;
 }
 </style>

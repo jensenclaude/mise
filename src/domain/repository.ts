@@ -101,6 +101,8 @@ export interface Repository {
   queryRecipesByTitle(query: string): Promise<Recipe[]>
   /** 按食材名搜索（大小写/空白容错）。 */
   queryRecipesByIngredient(ingredientName: string): Promise<Recipe[]>
+  /** 列出所有活跃菜谱中用过的标签（去重），用于录入期联想。 */
+  getAllTags(): Promise<string[]>
 
   // ── TrashBin ──
   /** 软删除一道菜——设 deletedAt，菜谱及其版本、制作记录进入回收站。 */

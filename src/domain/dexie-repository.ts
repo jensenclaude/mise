@@ -1,0 +1,265 @@
+import { db, type Recipe, type RecipeVersion, type CookingAttempt, type Classification, type Collection, type BinaryAsset } from '../db'
+import type { Repository, BackupSnapshot, TrashItem } from './repository'
+
+/**
+ * 基于 Dexie 的 Repository 实现——真实运行时使用。
+ * 领域规则逻辑与 InMemoryRepository 保持一致，仅存储层不同。
+ */
+export class DexieRepository implements Repository {
+  // ── Recipe ──
+
+  async getRecipe(id: string): Promise<Recipe | undefined> {
+    return db.recipes.get(id)
+  }
+
+  async getRecipes(): Promise<Recipe[]> {
+    return db.recipes.filter((r) => r.deletedAt === null).toArray()
+  }
+
+  async putRecipe(recipe: Recipe): Promise<void> {
+    await db.recipes.put(recipe)
+  }
+
+  async deleteRecipe(id: string): Promise<void> {
+    await db.recipes.delete(id)
+    // 级联删除版本与制作记录
+    await db.versions.where('recipeId').equals(id).delete()
+    await db.attempts.where('recipeId').equals(id).delete()
+  }
+
+  // ── RecipeVersion ──
+
+  async getVersion(id: string): Promise<RecipeVersion | undefined> {
+    return db.versions.get(id)
+  }
+
+  async getVersionsByRecipe(recipeId: string): Promise<RecipeVersion[]> {
+    const recipe = await db.recipes.get(recipeId)
+    if (recipe && recipe.deletedAt !== null) return []
+    return db.versions.where('recipeId').equals(recipeId).toArray()
+  }
+
+  async putVersion(version: RecipeVersion): Promise<void> {
+    await db.versions.put(version)
+  }
+
+  async deleteVersion(id: string): Promise<void> {
+    await db.versions.delete(id)
+  }
+
+  // ── CookingAttempt ──
+
+  async getAttempt(id: string): Promise<CookingAttempt | undefined> {
+    return db.attempts.get(id)
+  }
+
+  async getAttemptsByRecipe(recipeId: string): Promise<CookingAttempt[]> {
+    const recipe = await db.recipes.get(recipeId)
+    if (recipe && recipe.deletedAt !== null) return []
+    return db.attempts.where('recipeId').equals(recipeId).toArray()
+  }
+
+  async putAttempt(attempt: CookingAttempt): Promise<void> {
+    await db.attempts.put(attempt)
+  }
+
+  async deleteAttempt(id: string): Promise<void> {
+    await db.attempts.delete(id)
+  }
+
+  // ── Classification ──
+
+  async getClassification(id: string): Promise<Classification | undefined> {
+    return db.classifications.get(id)
+  }
+
+  async getClassifications(): Promise<Classification[]> {
+    return db.classifications.filter((c) => c.deletedAt === null).toArray()
+  }
+
+  async putClassification(c: Classification): Promise<void> {
+    await db.classifications.put(c)
+  }
+
+  async deleteClassification(id: string): Promise<void> {
+    await db.classifications.delete(id)
+  }
+
+  // ── Collection ──
+
+  async getCollection(id: string): Promise<Collection | undefined> {
+    return db.collections.get(id)
+  }
+
+  async getCollections(): Promise<Collection[]> {
+    return db.collections.toArray()
+  }
+
+  async putCollection(c: Collection): Promise<void> {
+    await db.collections.put(c)
+  }
+
+  async deleteCollection(id: string): Promise<void> {
+    await db.collections.delete(id)
+  }
+
+  // ── BinaryAsset ──
+
+  async getAsset(id: string): Promise<BinaryAsset | undefined> {
+    return db.assets.get(id)
+  }
+
+  async putAsset(a: BinaryAsset): Promise<void> {
+    await db.assets.put(a)
+  }
+
+  async deleteAsset(id: string): Promise<void> {
+    await db.assets.delete(id)
+  }
+
+  // ── 搜索 ──
+
+  private normalizeQuery(query: string): string {
+    return query.trim().toLowerCase()
+  }
+
+  async queryRecipesByTitle(query: string): Promise<Recipe[]> {
+    const q = this.normalizeQuery(query)
+    if (!q) return []
+    const active = await this.getRecipes()
+    const matched: Recipe[] = []
+    for (const r of active) {
+      const version = await this.getVersion(r.currentVersionId)
+      if (version && version.title.toLowerCase().includes(q)) {
+        matched.push(r)
+      }
+    }
+    return matched
+  }
+
+  async queryRecipesByIngredient(ingredientName: string): Promise<Recipe[]> {
+    const q = this.normalizeQuery(ingredientName)
+    if (!q) return []
+    const active = await this.getRecipes()
+    const matched: Recipe[] = []
+    for (const r of active) {
+      const version = await this.getVersion(r.currentVersionId)
+      if (version && version.ingredients.some((ing) => ing.name.toLowerCase().includes(q))) {
+        matched.push(r)
+      }
+    }
+    return matched
+  }
+
+  async getAllTags(): Promise<string[]> {
+    const active = await this.getRecipes()
+    const tags = new Set<string>()
+    for (const r of active) {
+      const version = await this.getVersion(r.currentVersionId)
+      if (version) {
+        for (const t of version.tags) {
+          tags.add(t)
+        }
+      }
+    }
+    return [...tags].sort()
+  }
+
+  // ── TrashBin ──
+
+  async softDeleteRecipe(id: string): Promise<void> {
+    const recipe = await db.recipes.get(id)
+    if (!recipe) return
+    await db.recipes.update(id, { deletedAt: new Date().toISOString() })
+  }
+
+  async softDeleteClassification(id: string): Promise<void> {
+    const cat = await db.classifications.get(id)
+    if (!cat) return
+    await db.classifications.update(id, { deletedAt: new Date().toISOString() })
+    // 级联软删其下活跃菜谱
+    const affected = await db.recipes
+      .where('classificationId')
+      .equals(id)
+      .filter((r) => r.deletedAt === null)
+      .toArray()
+    for (const r of affected) {
+      await this.softDeleteRecipe(r.id)
+    }
+  }
+
+  async listTrash(): Promise<TrashItem[]> {
+    const trashed = await db.recipes.filter((r) => r.deletedAt !== null).toArray()
+    const items: TrashItem[] = []
+    for (const r of trashed) {
+      const versions = await db.versions.where('recipeId').equals(r.id).toArray()
+      const attempts = await db.attempts.where('recipeId').equals(r.id).toArray()
+      items.push({ recipe: r, versions, attempts })
+    }
+    return items
+  }
+
+  async listTrashClassifications(): Promise<Classification[]> {
+    return db.classifications.filter((c) => c.deletedAt !== null).toArray()
+  }
+
+  async restoreFromTrash(recipeId: string): Promise<void> {
+    const recipe = await db.recipes.get(recipeId)
+    if (!recipe || recipe.deletedAt === null) return
+    await db.recipes.update(recipeId, { deletedAt: null })
+    // 若所属分类也被软删，一并恢复
+    if (recipe.classificationId) {
+      const cat = await db.classifications.get(recipe.classificationId)
+      if (cat && cat.deletedAt !== null) {
+        await db.classifications.update(cat.id, { deletedAt: null })
+      }
+    }
+  }
+
+  async restoreClassificationFromTrash(classificationId: string): Promise<void> {
+    const cat = await db.classifications.get(classificationId)
+    if (!cat || cat.deletedAt === null) return
+    await db.classifications.update(classificationId, { deletedAt: null })
+    // 恢复其下被级联软删的菜谱
+    const affected = await db.recipes
+      .where('classificationId')
+      .equals(classificationId)
+      .filter((r) => r.deletedAt !== null)
+      .toArray()
+    for (const r of affected) {
+      await db.recipes.update(r.id, { deletedAt: null })
+    }
+  }
+
+  // ── Backup ──
+
+  async exportAll(): Promise<BackupSnapshot> {
+    const [recipes, versions, attempts, classifications, collections, assets] = await Promise.all([
+      db.recipes.toArray(),
+      db.versions.toArray(),
+      db.attempts.toArray(),
+      db.classifications.toArray(),
+      db.collections.toArray(),
+      db.assets.toArray(),
+    ])
+    return { recipes, versions, attempts, classifications, collections, assets }
+  }
+
+  async importAll(snapshot: BackupSnapshot): Promise<void> {
+    await db.transaction('rw', [db.recipes, db.versions, db.attempts, db.classifications, db.collections, db.assets], async () => {
+      await db.recipes.clear()
+      await db.versions.clear()
+      await db.attempts.clear()
+      await db.classifications.clear()
+      await db.collections.clear()
+      await db.assets.clear()
+
+      await db.recipes.bulkAdd(snapshot.recipes)
+      await db.versions.bulkAdd(snapshot.versions)
+      await db.attempts.bulkAdd(snapshot.attempts)
+      await db.classifications.bulkAdd(snapshot.classifications)
+      await db.collections.bulkAdd(snapshot.collections)
+      await db.assets.bulkAdd(snapshot.assets)
+    })
+  }
+}

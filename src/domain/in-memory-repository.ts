@@ -178,6 +178,20 @@ export class InMemoryRepository implements Repository {
     return matched
   }
 
+  async getAllTags(): Promise<string[]> {
+    const active = await this.getRecipes()
+    const tags = new Set<string>()
+    for (const r of active) {
+      const version = await this.getVersion(r.currentVersionId)
+      if (version) {
+        for (const t of version.tags) {
+          tags.add(t)
+        }
+      }
+    }
+    return [...tags].sort()
+  }
+
   // ── TrashBin ──
 
   async softDeleteRecipe(id: string): Promise<void> {

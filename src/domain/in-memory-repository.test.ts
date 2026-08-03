@@ -186,6 +186,31 @@ describe('InMemoryRepository', () => {
     })
   })
 
+  // ── 切片 2b：getAllTags ──
+  describe('getAllTags', () => {
+    it('返回所有活跃菜谱的标签去重列表', async () => {
+      await repo.putRecipe(makeRecipe({ id: 'r1', currentVersionId: 'v1' }))
+      await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1', tags: ['快手菜', '早餐'] }))
+      await repo.putRecipe(makeRecipe({ id: 'r2', currentVersionId: 'v2' }))
+      await repo.putVersion(makeVersion({ id: 'v2', recipeId: 'r2', tags: ['早餐', '减脂餐'] }))
+
+      const tags = await repo.getAllTags()
+      expect(tags).toEqual(['减脂餐', '快手菜', '早餐'])
+    })
+
+    it('不含回收站菜谱的标签', async () => {
+      await repo.putRecipe(makeRecipe({ id: 'r1', currentVersionId: 'v1' }))
+      await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1', tags: ['快手菜'] }))
+      await repo.putRecipe(makeRecipe({ id: 'r2', currentVersionId: 'v2' }))
+      await repo.putVersion(makeVersion({ id: 'v2', recipeId: 'r2', tags: ['下饭菜'] }))
+
+      await repo.softDeleteRecipe('r2')
+
+      const tags = await repo.getAllTags()
+      expect(tags).toEqual(['快手菜'])
+    })
+  })
+
   // ── 切片 3：TrashBin ──
   describe('TrashBin', () => {
     it('软删除一道菜后，它从活跃列表消失、出现在回收站', async () => {
