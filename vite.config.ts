@@ -6,7 +6,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig(({ mode }) => {
   // GitHub Pages 部署在子路径 (/<repo-name>/)，本地开发用 '/'。
   // CI 中设置 VITE_BASE 环境变量（如 /mise/）。
-  const env = loadEnv(mode, '.', '')
+  const env = loadEnv(mode, '.')
   const base = env.VITE_BASE || '/'
 
   return {

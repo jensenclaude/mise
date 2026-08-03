@@ -42,6 +42,11 @@ jobs:
           VITE_BASE: ${{ steps.base.outputs.base }}
         run: npm run build
 
+      - name: Verify PWA artifacts
+        run: |
+          test -f dist/manifest.webmanifest
+          test -f dist/sw.js
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3
