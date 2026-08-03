@@ -79,13 +79,13 @@ export interface Repository {
   deleteClassification(id: string): Promise<void>
 
   // ── Collection ──
-  /** 按 id 取单个收藏夹。 */
+  /** 按 id 取单个 Collection。 */
   getCollection(id: string): Promise<Collection | undefined>
-  /** 列出全部收藏夹。 */
+  /** 列出全部 Collection。 */
   getCollections(): Promise<Collection[]>
-  /** 新增或覆盖一个收藏夹。 */
+  /** 新增或覆盖一个 Collection。 */
   putCollection(c: Collection): Promise<void>
-  /** 删除一个收藏夹。 */
+  /** 删除一个 Collection。 */
   deleteCollection(id: string): Promise<void>
 
   // ── BinaryAsset ──
@@ -109,8 +109,13 @@ export interface Repository {
   softDeleteClassification(id: string): Promise<void>
   /** 列出回收站中的全部菜谱（含其版本与制作记录）。 */
   listTrash(): Promise<TrashItem[]>
-  /** 从回收站恢复一道菜——清除 deletedAt，版本与制作记录一并还原。 */
+  /** 从回收站恢复一道菜——清除 deletedAt，版本与制作记录一并还原。
+   *  若所属分类也被软删，一并恢复。 */
   restoreFromTrash(recipeId: string): Promise<void>
+  /** 列出回收站中的全部分类。 */
+  listTrashClassifications(): Promise<Classification[]>
+  /** 从回收站恢复一个分类——清除 deletedAt，并恢复其下被级联软删的菜谱。 */
+  restoreClassificationFromTrash(classificationId: string): Promise<void>
 
   // ── Backup ──
   /** 导出全库快照（含回收站数据）。 */

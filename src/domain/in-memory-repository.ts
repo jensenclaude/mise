@@ -35,7 +35,7 @@ export class InMemoryRepository implements Repository {
   }
 
   async putRecipe(recipe: Recipe): Promise<void> {
-    this.recipes.set(recipe.id, { ...recipe })
+    this.recipes.set(recipe.id, structuredClone(recipe))
   }
 
   async deleteRecipe(id: string): Promise<void> {
@@ -60,11 +60,13 @@ export class InMemoryRepository implements Repository {
   }
 
   async getVersionsByRecipe(recipeId: string): Promise<RecipeVersion[]> {
+    const recipe = this.recipes.get(recipeId)
+    if (recipe && recipe.deletedAt !== null) return []
     return [...this.versions.values()].filter((v) => v.recipeId === recipeId)
   }
 
   async putVersion(version: RecipeVersion): Promise<void> {
-    this.versions.set(version.id, { ...version })
+    this.versions.set(version.id, structuredClone(version))
   }
 
   async deleteVersion(id: string): Promise<void> {
@@ -78,11 +80,13 @@ export class InMemoryRepository implements Repository {
   }
 
   async getAttemptsByRecipe(recipeId: string): Promise<CookingAttempt[]> {
+    const recipe = this.recipes.get(recipeId)
+    if (recipe && recipe.deletedAt !== null) return []
     return [...this.attempts.values()].filter((a) => a.recipeId === recipeId)
   }
 
   async putAttempt(attempt: CookingAttempt): Promise<void> {
-    this.attempts.set(attempt.id, { ...attempt })
+    this.attempts.set(attempt.id, structuredClone(attempt))
   }
 
   async deleteAttempt(id: string): Promise<void> {
@@ -100,7 +104,7 @@ export class InMemoryRepository implements Repository {
   }
 
   async putClassification(c: Classification): Promise<void> {
-    this.classifications.set(c.id, { ...c })
+    this.classifications.set(c.id, structuredClone(c))
   }
 
   async deleteClassification(id: string): Promise<void> {
@@ -118,7 +122,7 @@ export class InMemoryRepository implements Repository {
   }
 
   async putCollection(c: Collection): Promise<void> {
-    this.collections.set(c.id, { ...c })
+    this.collections.set(c.id, structuredClone(c))
   }
 
   async deleteCollection(id: string): Promise<void> {
@@ -132,7 +136,7 @@ export class InMemoryRepository implements Repository {
   }
 
   async putAsset(a: BinaryAsset): Promise<void> {
-    this.assets.set(a.id, { ...a })
+    this.assets.set(a.id, structuredClone(a))
   }
 
   async deleteAsset(id: string): Promise<void> {
@@ -141,8 +145,13 @@ export class InMemoryRepository implements Repository {
 
   // ── 搜索 ──
 
+  /** 将查询字符串归一化：trim + toLowerCase。 */
+  private normalizeQuery(query: string): string {
+    return query.trim().toLowerCase()
+  }
+
   async queryRecipesByTitle(query: string): Promise<Recipe[]> {
-    const q = query.trim().toLowerCase()
+    const q = this.normalizeQuery(query)
     if (!q) return []
     const active = await this.getRecipes()
     const matched: Recipe[] = []
@@ -156,16 +165,15 @@ export class InMemoryRepository implements Repository {
   }
 
   async queryRecipesByIngredient(ingredientName: string): Promise<Recipe[]> {
-    const q = ingredientName.trim().toLowerCase()
+    const q = this.normalizeQuery(ingredientName)
     if (!q) return []
     const active = await this.getRecipes()
     const matched: Recipe[] = []
     for (const r of active) {
-      const versions = await this.getVersionsByRecipe(r.id)
-      const hasIngredient = versions.some((v) =>
-        v.ingredients.some((ing) => ing.name.toLowerCase().includes(q)),
-      )
-      if (hasIngredient) matched.push(r)
+      const version = await this.getVersion(r.currentVersionId)
+      if (version && version.ingredients.some((ing) => ing.name.toLowerCase().includes(q))) {
+        matched.push(r)
+      }
     }
     return matched
   }
@@ -175,13 +183,17 @@ export class InMemoryRepository implements Repository {
   async softDeleteRecipe(id: string): Promise<void> {
     const recipe = this.recipes.get(id)
     if (!recipe) return
-    this.recipes.set(id, { ...recipe, deletedAt: new Date().toISOString() })
+    const deleted = structuredClone(recipe)
+    deleted.deletedAt = new Date().toISOString()
+    this.recipes.set(id, deleted)
   }
 
   async softDeleteClassification(id: string): Promise<void> {
     const cat = this.classifications.get(id)
     if (!cat) return
-    this.classifications.set(id, { ...cat, deletedAt: new Date().toISOString() })
+    const deleted = structuredClone(cat)
+    deleted.deletedAt = new Date().toISOString()
+    this.classifications.set(id, deleted)
     // 级联软删其下活跃菜谱
     for (const [rid, r] of this.recipes) {
       if (r.classificationId === id && r.deletedAt === null) {
@@ -194,29 +206,60 @@ export class InMemoryRepository implements Repository {
     const trashed = [...this.recipes.values()].filter((r) => r.deletedAt !== null)
     const items: TrashItem[] = []
     for (const r of trashed) {
-      const versions = await this.getVersionsByRecipe(r.id)
-      const attempts = await this.getAttemptsByRecipe(r.id)
+      const versions = [...this.versions.values()].filter((v) => v.recipeId === r.id)
+      const attempts = [...this.attempts.values()].filter((a) => a.recipeId === r.id)
       items.push({ recipe: r, versions, attempts })
     }
     return items
   }
 
+  async listTrashClassifications(): Promise<Classification[]> {
+    return [...this.classifications.values()].filter((c) => c.deletedAt !== null)
+  }
+
   async restoreFromTrash(recipeId: string): Promise<void> {
     const recipe = this.recipes.get(recipeId)
     if (!recipe || recipe.deletedAt === null) return
-    this.recipes.set(recipeId, { ...recipe, deletedAt: null })
+    const restored = structuredClone(recipe)
+    restored.deletedAt = null
+    this.recipes.set(recipeId, restored)
+    // 若所属分类也被软删，一并恢复（避免菜谱成为孤儿）
+    if (recipe.classificationId) {
+      const cat = this.classifications.get(recipe.classificationId)
+      if (cat && cat.deletedAt !== null) {
+        const catRestored = structuredClone(cat)
+        catRestored.deletedAt = null
+        this.classifications.set(cat.id, catRestored)
+      }
+    }
+  }
+
+  async restoreClassificationFromTrash(classificationId: string): Promise<void> {
+    const cat = this.classifications.get(classificationId)
+    if (!cat || cat.deletedAt === null) return
+    const catRestored = structuredClone(cat)
+    catRestored.deletedAt = null
+    this.classifications.set(classificationId, catRestored)
+    // 恢复其下被级联软删的菜谱
+    for (const [rid, r] of this.recipes) {
+      if (r.classificationId === classificationId && r.deletedAt !== null) {
+        const recipeRestored = structuredClone(r)
+        recipeRestored.deletedAt = null
+        this.recipes.set(rid, recipeRestored)
+      }
+    }
   }
 
   // ── Backup ──
 
   async exportAll(): Promise<BackupSnapshot> {
     return {
-      recipes: [...this.recipes.values()].map((r) => ({ ...r })),
-      versions: [...this.versions.values()].map((v) => ({ ...v })),
-      attempts: [...this.attempts.values()].map((a) => ({ ...a })),
-      classifications: [...this.classifications.values()].map((c) => ({ ...c })),
-      collections: [...this.collections.values()].map((c) => ({ ...c })),
-      assets: [...this.assets.values()].map((a) => ({ ...a })),
+      recipes: [...this.recipes.values()].map((r) => structuredClone(r)),
+      versions: [...this.versions.values()].map((v) => structuredClone(v)),
+      attempts: [...this.attempts.values()].map((a) => structuredClone(a)),
+      classifications: [...this.classifications.values()].map((c) => structuredClone(c)),
+      collections: [...this.collections.values()].map((c) => structuredClone(c)),
+      assets: [...this.assets.values()].map((a) => structuredClone(a)),
     }
   }
 
@@ -228,11 +271,11 @@ export class InMemoryRepository implements Repository {
     this.collections.clear()
     this.assets.clear()
 
-    for (const r of snapshot.recipes) this.recipes.set(r.id, { ...r })
-    for (const v of snapshot.versions) this.versions.set(v.id, { ...v })
-    for (const a of snapshot.attempts) this.attempts.set(a.id, { ...a })
-    for (const c of snapshot.classifications) this.classifications.set(c.id, { ...c })
-    for (const c of snapshot.collections) this.collections.set(c.id, { ...c })
-    for (const a of snapshot.assets) this.assets.set(a.id, { ...a })
+    for (const r of snapshot.recipes) this.recipes.set(r.id, structuredClone(r))
+    for (const v of snapshot.versions) this.versions.set(v.id, structuredClone(v))
+    for (const a of snapshot.attempts) this.attempts.set(a.id, structuredClone(a))
+    for (const c of snapshot.classifications) this.classifications.set(c.id, structuredClone(c))
+    for (const c of snapshot.collections) this.collections.set(c.id, structuredClone(c))
+    for (const a of snapshot.assets) this.assets.set(a.id, structuredClone(a))
   }
 }

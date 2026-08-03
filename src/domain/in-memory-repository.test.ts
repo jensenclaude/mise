@@ -110,6 +110,26 @@ describe('InMemoryRepository', () => {
       expect(await repo.getVersion('v1')).toBeUndefined()
       expect(await repo.getAttempt('a1')).toBeUndefined()
     })
+
+    it('putRecipe 深拷贝——修改原对象不污染存储', async () => {
+      const recipe = makeRecipe({ id: 'r1', collectionIds: ['c1'] })
+      await repo.putRecipe(recipe)
+
+      recipe.collectionIds.push('c2')
+
+      const got = await repo.getRecipe('r1')
+      expect(got?.collectionIds).toEqual(['c1'])
+    })
+
+    it('putVersion 深拷贝——修改原对象不污染存储', async () => {
+      const version = makeVersion({ id: 'v1', recipeId: 'r1', tags: ['早餐'] })
+      await repo.putVersion(version)
+
+      version.tags.push('减脂')
+
+      const got = await repo.getVersion('v1')
+      expect(got?.tags).toEqual(['早餐'])
+    })
   })
 
   // ── 切片 2：搜索 ──
@@ -211,6 +231,36 @@ describe('InMemoryRepository', () => {
       expect(trash).toHaveLength(0)
     })
 
+    it('restoreFromTrash 恢复菜谱时一并恢复被软删的分类', async () => {
+      await repo.putClassification(makeClassification({ id: 'cat-1', name: '肉类' }))
+      await repo.putRecipe(
+        makeRecipe({ id: 'r1', currentVersionId: 'v1', classificationId: 'cat-1' }),
+      )
+      await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1' }))
+
+      await repo.softDeleteClassification('cat-1')
+      await repo.restoreFromTrash('r1')
+
+      const active = await repo.getRecipes()
+      expect(active).toHaveLength(1)
+      expect(active[0].id).toBe('r1')
+
+      const cats = await repo.getClassifications()
+      expect(cats).toHaveLength(1)
+      expect(cats[0].id).toBe('cat-1')
+    })
+
+    it('软删菜谱后 getVersionsByRecipe / getAttemptsByRecipe 返回空', async () => {
+      await repo.putRecipe(makeRecipe({ id: 'r1', currentVersionId: 'v1' }))
+      await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1' }))
+      await repo.putAttempt(makeAttempt({ id: 'a1', recipeId: 'r1' }))
+
+      await repo.softDeleteRecipe('r1')
+
+      expect(await repo.getVersionsByRecipe('r1')).toHaveLength(0)
+      expect(await repo.getAttemptsByRecipe('r1')).toHaveLength(0)
+    })
+
     it('彻底删除一道菜后，它从回收站也消失', async () => {
       await repo.putRecipe(makeRecipe({ id: 'r1', currentVersionId: 'v1' }))
       await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1' }))
@@ -253,6 +303,40 @@ describe('InMemoryRepository', () => {
       const trash = await repo.listTrash()
       expect(trash).toHaveLength(1)
       expect(trash[0].recipe.id).toBe('r1')
+    })
+
+    it('listTrashClassifications 返回软删的分类', async () => {
+      await repo.putClassification(makeClassification({ id: 'cat-1', name: '肉类' }))
+      await repo.putRecipe(
+        makeRecipe({ id: 'r1', currentVersionId: 'v1', classificationId: 'cat-1' }),
+      )
+      await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1' }))
+
+      await repo.softDeleteClassification('cat-1')
+
+      const trashCats = await repo.listTrashClassifications()
+      expect(trashCats).toHaveLength(1)
+      expect(trashCats[0].id).toBe('cat-1')
+      expect(trashCats[0].deletedAt).not.toBeNull()
+    })
+
+    it('restoreClassificationFromTrash 恢复分类及其下菜谱', async () => {
+      await repo.putClassification(makeClassification({ id: 'cat-1', name: '肉类' }))
+      await repo.putRecipe(
+        makeRecipe({ id: 'r1', currentVersionId: 'v1', classificationId: 'cat-1' }),
+      )
+      await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1' }))
+
+      await repo.softDeleteClassification('cat-1')
+      await repo.restoreClassificationFromTrash('cat-1')
+
+      const cats = await repo.getClassifications()
+      expect(cats).toHaveLength(1)
+      expect(cats[0].id).toBe('cat-1')
+
+      const active = await repo.getRecipes()
+      expect(active).toHaveLength(1)
+      expect(active[0].id).toBe('r1')
     })
   })
 
