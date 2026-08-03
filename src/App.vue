@@ -12,6 +12,7 @@ import {
   permanentlyDeleteRecipe,
   permanentlyDeleteClassification,
 } from './domain/trash-service'
+import { createBackup, serializeBackup, parseBackup, restoreBackup } from './domain/backup-service'
 import type { TrashItem } from './domain/repository'
 import RecipeList, { type RecipeListItem } from './components/RecipeList.vue'
 import RecipeForm from './components/RecipeForm.vue'
@@ -235,6 +236,52 @@ async function handleUpdateAttemptNarrative(attemptId: string, narrative: string
     await loadAttempts(selectedRecipeId.value)
   }
 }
+
+// ── 备份与恢复 ───────────────────────────────────────────
+
+const importInput = ref<HTMLInputElement | null>(null)
+
+async function handleExport() {
+  const backup = await createBackup(repo)
+  const json = serializeBackup(backup)
+  const blob = new Blob([json], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  const date = new Date().toISOString().slice(0, 10)
+  a.download = `mise-backup-${date}.json`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+function triggerImport() {
+  importInput.value?.click()
+}
+
+async function handleImportFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+
+  try {
+    const text = await file.text()
+    const backup = parseBackup(text)
+
+    if (!confirm('导入将覆盖当前全部数据，且不可撤销。确定继续？')) {
+      input.value = ''
+      return
+    }
+
+    await restoreBackup(repo, backup)
+    await loadData()
+    view.value = 'list'
+    selectedRecipeId.value = null
+  } catch (e) {
+    alert(`导入失败：${e instanceof Error ? e.message : '未知错误'}`)
+  } finally {
+    input.value = ''
+  }
+}
 </script>
 
 <template>
@@ -250,6 +297,17 @@ async function handleUpdateAttemptNarrative(attemptId: string, narrative: string
         @create="showCreate"
       />
       <button class="btn-trash-nav" @click="showTrash">回收站</button>
+      <div class="backup-bar">
+        <button class="btn-backup" @click="handleExport">导出备份</button>
+        <button class="btn-backup" @click="triggerImport">导入恢复</button>
+        <input
+          ref="importInput"
+          type="file"
+          accept="application/json,.json"
+          class="import-input"
+          @change="handleImportFile"
+        />
+      </div>
     </div>
 
     <!-- 新建视图 -->
@@ -335,5 +393,30 @@ main {
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
   z-index: 10;
+}
+
+.backup-bar {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+  padding-bottom: 80px;
+}
+
+.btn-backup {
+  background: #f0f0f0;
+  color: #333;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.btn-backup:hover {
+  background: #e8e8e8;
+}
+
+.import-input {
+  display: none;
 }
 </style>

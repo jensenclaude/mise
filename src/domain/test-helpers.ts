@@ -1,4 +1,4 @@
-import type { Classification, Recipe, RecipeVersion, CookingAttempt } from '../db'
+import type { Classification, Recipe, RecipeVersion, CookingAttempt, Collection, BinaryAsset } from '../db'
 import type { RecipeFormData } from './recipe-service'
 
 /** 测试夹具：构造一个 Classification，可用 overrides 覆盖任意字段。 */
@@ -56,6 +56,26 @@ export function makeAttempt(overrides: Partial<CookingAttempt> = {}): CookingAtt
     date: '2026-01-02T00:00:00.000Z',
     narrative: null,
     imageRefs: [],
+    ...overrides,
+  }
+}
+
+/** 测试夹具：构造一个 Collection，可用 overrides 覆盖任意字段。 */
+export function makeCollection(overrides: Partial<Collection> = {}): Collection {
+  return {
+    id: 'col-1',
+    name: '我的最爱',
+    isDefault: true,
+    ...overrides,
+  }
+}
+
+/** 测试夹具：构造一个 BinaryAsset，可用 overrides 覆盖任意字段。 */
+export function makeAsset(overrides: Partial<BinaryAsset> = {}): BinaryAsset {
+  return {
+    id: 'asset-1',
+    blob: new Blob(['fake-image-data'], { type: 'image/webp' }),
+    createdAt: '2026-01-01T00:00:00.000Z',
     ...overrides,
   }
 }
