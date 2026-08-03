@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import type { Recipe, RecipeVersion, Classification } from '../db'
+import { matchesQuery } from '../domain/search-service'
 
 export interface RecipeListItem {
   recipe: Recipe
@@ -18,10 +19,31 @@ const emit = defineEmits<{
 }>()
 
 const selectedClassification = ref<string | null>(null)
+const searchQuery = ref('')
 
 const filteredItems = computed(() => {
-  if (!selectedClassification.value) return props.items
-  return props.items.filter((item) => item.recipe.classificationId === selectedClassification.value)
+  let result = props.items
+
+  // 按分类筛选
+  if (selectedClassification.value) {
+    result = result.filter(
+      (item) => item.recipe.classificationId === selectedClassification.value,
+    )
+  }
+
+  // 按搜索词过滤（菜名 + 食材名，子串、忽略大小写/首尾空白）
+  const q = searchQuery.value
+  if (q.trim()) {
+    result = result.filter((item) =>
+      matchesQuery(
+        item.version.title,
+        item.version.ingredients.map((ing) => ing.name),
+        q,
+      ),
+    )
+  }
+
+  return result
 })
 </script>
 
@@ -31,6 +53,16 @@ const filteredItems = computed(() => {
       <h1>MiSE</h1>
       <p class="tagline">个人专属菜谱</p>
       <button class="btn-create" @click="emit('create')">+ 新建菜谱</button>
+    </div>
+
+    <!-- 搜索框 -->
+    <div class="search-bar">
+      <input
+        v-model="searchQuery"
+        type="search"
+        placeholder="按菜名或食材搜索…"
+        class="search-input"
+      />
     </div>
 
     <!-- 分类筛选 -->
@@ -55,7 +87,11 @@ const filteredItems = computed(() => {
 
     <!-- 菜谱列表 -->
     <p v-if="filteredItems.length === 0" class="empty-state">
-      {{ items.length === 0 ? '还没有菜谱，点「新建菜谱」开始记录。' : '该分类下还没有菜谱。' }}
+      {{ items.length === 0
+        ? '还没有菜谱，点「新建菜谱」开始记录。'
+        : searchQuery.trim()
+          ? '没有匹配的菜谱。'
+          : '该分类下还没有菜谱。' }}
     </p>
 
     <ul v-else class="recipe-list">
@@ -110,6 +146,25 @@ const filteredItems = computed(() => {
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 20px;
+}
+
+.search-bar {
+  margin-bottom: 16px;
+}
+
+.search-input {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  font-size: 15px;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: #1976d2;
 }
 
 .filter-chip {
