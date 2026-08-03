@@ -214,9 +214,16 @@ export class InMemoryRepository implements Repository {
   async softDeleteClassification(id: string): Promise<void> {
     const cat = this.classifications.get(id)
     if (!cat) return
+    const ts = new Date().toISOString()
     const deleted = structuredClone(cat)
-    deleted.deletedAt = new Date().toISOString()
+    deleted.deletedAt = ts
     this.classifications.set(id, deleted)
+    // 级联软删子分类（树语义，兼容未来嵌套）
+    for (const [cid, c] of this.classifications) {
+      if (c.parentId === id && c.deletedAt === null) {
+        await this.softDeleteClassification(cid)
+      }
+    }
     // 级联软删其下活跃菜谱
     for (const [rid, r] of this.recipes) {
       if (r.classificationId === id && r.deletedAt === null) {
@@ -271,6 +278,12 @@ export class InMemoryRepository implements Repository {
     const catRestored = structuredClone(cat)
     catRestored.deletedAt = null
     this.classifications.set(classificationId, catRestored)
+    // 恢复子分类（树语义，兼容未来嵌套）
+    for (const [cid, c] of this.classifications) {
+      if (c.parentId === classificationId && c.deletedAt !== null) {
+        await this.restoreClassificationFromTrash(cid)
+      }
+    }
     // 恢复其下被级联软删的菜谱及其版本
     for (const [rid, r] of this.recipes) {
       if (r.classificationId === classificationId && r.deletedAt !== null) {

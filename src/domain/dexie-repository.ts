@@ -183,6 +183,15 @@ export class DexieRepository implements Repository {
     const cat = await db.classifications.get(id)
     if (!cat) return
     await db.classifications.update(id, { deletedAt: new Date().toISOString() })
+    // 级联软删子分类（树语义，兼容未来嵌套）
+    const children = await db.classifications
+      .where('parentId')
+      .equals(id)
+      .filter((c) => c.deletedAt === null)
+      .toArray()
+    for (const child of children) {
+      await this.softDeleteClassification(child.id)
+    }
     // 级联软删其下活跃菜谱
     const affected = await db.recipes
       .where('classificationId')
@@ -231,6 +240,15 @@ export class DexieRepository implements Repository {
     const cat = await db.classifications.get(classificationId)
     if (!cat || cat.deletedAt === null) return
     await db.classifications.update(classificationId, { deletedAt: null })
+    // 恢复子分类（树语义，兼容未来嵌套）
+    const children = await db.classifications
+      .where('parentId')
+      .equals(classificationId)
+      .filter((c) => c.deletedAt !== null)
+      .toArray()
+    for (const child of children) {
+      await this.restoreClassificationFromTrash(child.id)
+    }
     // 恢复其下被级联软删的菜谱及其版本
     const affected = await db.recipes
       .where('classificationId')
