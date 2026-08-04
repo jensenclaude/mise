@@ -108,7 +108,9 @@ function onTagInputBlur() {
 
 // ── 提交 ─────────────────────────────────────────────────
 
-/** 将空串归一化为 null，保持与 RecipeVersion 类型声明一致。 */
+/** 将空串归一化为 null，保持与 RecipeVersion 类型声明一致。
+ *  同时深拷贝剥掉 Vue reactive Proxy——表单值里的 ingredients/steps 是
+ *  响应式对象，直接传给 IndexedDB 会触发 DataCloneError（Proxy 不可克隆）。 */
 function normalizeFormData(data: RecipeFormData): RecipeFormData {
   return {
     ...data,
@@ -119,9 +121,14 @@ function normalizeFormData(data: RecipeFormData): RecipeFormData {
   }
 }
 
+/** 深拷贝表单数据为纯对象，剥掉 Vue 响应式 Proxy，使其可被 IndexedDB 克隆。 */
+function toPlainData(data: RecipeFormData): RecipeFormData {
+  return JSON.parse(JSON.stringify(normalizeFormData(data)))
+}
+
 function handleSubmit() {
   if (!form.value.title.trim()) return
-  emit('submit', normalizeFormData({ ...form.value }))
+  emit('submit', toPlainData({ ...form.value }))
 }
 
 // ── 自动保存（编辑模式，防抖 500ms）─────────────────────
@@ -134,7 +141,7 @@ watch(
     if (props.mode !== 'edit') return
     if (debounceTimer) clearTimeout(debounceTimer)
     debounceTimer = setTimeout(() => {
-      emit('change', normalizeFormData({ ...form.value }))
+      emit('change', toPlainData({ ...form.value }))
     }, 500)
   },
   { deep: true },
