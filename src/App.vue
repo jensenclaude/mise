@@ -1,37 +1,361 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { db, type Recipe, type RecipeVersion } from './db'
+import { ref, onMounted, computed } from 'vue'
+import { seedDefaults, type Recipe, type RecipeVersion, type Classification, type CookingAttempt } from './db'
+import { DexieRepository } from './domain/dexie-repository'
+import { createRecipe, updateRecipe, type RecipeFormData } from './domain/recipe-service'
+import { recordAttempt, updateAttemptNarrative, listAttempts } from './domain/cooking-attempt-service'
+import {
+  listTrash,
+  listTrashClassifications,
+  restoreRecipe,
+  restoreClassification,
+  permanentlyDeleteRecipe,
+  permanentlyDeleteClassification,
+} from './domain/trash-service'
+import { createBackup, serializeBackup, parseBackup, restoreBackup } from './domain/backup-service'
+import type { TrashItem } from './domain/repository'
+import RecipeList, { type RecipeListItem } from './components/RecipeList.vue'
+import RecipeForm from './components/RecipeForm.vue'
+import RecipeDetail from './components/RecipeDetail.vue'
+import TrashBin from './components/TrashBin.vue'
+
+const repo = new DexieRepository()
+
+// ── 视图状态 ─────────────────────────────────────────────
+
+type View = 'list' | 'create' | 'detail' | 'edit' | 'trash'
+const view = ref<View>('list')
+const selectedRecipeId = ref<string | null>(null)
+
+// ── 数据 ─────────────────────────────────────────────────
 
 const recipes = ref<Recipe[]>([])
-const versions = ref<RecipeVersion[]>([])
+const versions = ref<Map<string, RecipeVersion>>(new Map())
+const classifications = ref<Classification[]>([])
+const existingTags = ref<string[]>([])
+const attempts = ref<CookingAttempt[]>([])
 const ready = ref(false)
 
+// ── 回收站数据 ───────────────────────────────────────────
+
+const trashItems = ref<TrashItem[]>([])
+const trashClassifications = ref<Classification[]>([])
+
+// ── 当前选中的菜谱与版本 ─────────────────────────────────
+
+const selectedRecipe = computed(() =>
+  recipes.value.find((r) => r.id === selectedRecipeId.value) ?? null,
+)
+
+const selectedVersion = computed(() => {
+  if (!selectedRecipe.value) return null
+  return versions.value.get(selectedRecipe.value.currentVersionId) ?? null
+})
+
+const selectedClassification = computed(() => {
+  if (!selectedRecipe.value?.classificationId) return null
+  return classifications.value.find((c) => c.id === selectedRecipe.value!.classificationId) ?? null
+})
+
+const selectedAttempts = computed(() => {
+  if (!selectedRecipe.value) return []
+  return attempts.value.filter((a) => a.recipeId === selectedRecipe.value!.id)
+})
+
+// ── 列表数据（recipe + currentVersion 配对）──────────────
+
+const listItems = computed<RecipeListItem[]>(() => {
+  return recipes.value
+    .map((recipe) => {
+      const version = versions.value.get(recipe.currentVersionId)
+      return version ? { recipe, version } : null
+    })
+    .filter((item): item is RecipeListItem => item !== null)
+})
+
+// ── 编辑模式初始数据 ─────────────────────────────────────
+
+const editInitialData = computed<RecipeFormData | null>(() => {
+  if (!selectedVersion.value) return null
+  const v = selectedVersion.value
+  return {
+    title: v.title,
+    description: v.description,
+    ingredients: v.ingredients.map((ing) => ({ ...ing })),
+    steps: v.steps.map((s) => ({ ...s, imageRefs: [...s.imageRefs] })),
+    classificationId: selectedRecipe.value?.classificationId ?? null,
+    tags: [...v.tags],
+    cookingTime: v.cookingTime,
+    difficulty: v.difficulty,
+    note: v.note,
+  }
+})
+
+// ── 数据加载 ─────────────────────────────────────────────
+
+async function loadData() {
+  const [allRecipes, allClassifications, allTags] = await Promise.all([
+    repo.getRecipes(),
+    repo.getClassifications(),
+    repo.getAllTags(),
+  ])
+  recipes.value = allRecipes
+
+  // 取每个菜谱的当前版本
+  const versionMap = new Map<string, RecipeVersion>()
+  for (const r of allRecipes) {
+    const v = await repo.getVersion(r.currentVersionId)
+    if (v) versionMap.set(v.id, v)
+  }
+  versions.value = versionMap
+
+  classifications.value = allClassifications
+  existingTags.value = allTags
+}
+
+async function refreshSelectedVersion() {
+  if (!selectedRecipe.value) return
+  const v = await repo.getVersion(selectedRecipe.value.currentVersionId)
+  if (v) {
+    versions.value.set(v.id, v)
+    versions.value = new Map(versions.value)
+  }
+}
+
+async function loadAttempts(recipeId: string) {
+  attempts.value = await listAttempts(repo, recipeId)
+}
+
 onMounted(async () => {
-  recipes.value = await db.recipes.toArray()
-  // 取所有菜的当前版本用于展示
-  const currentIds = recipes.value.map((r) => r.currentVersionId)
-  versions.value = await db.versions.bulkGet(currentIds).then((vs) =>
-    vs.filter((v): v is RecipeVersion => v !== undefined),
-  )
+  await seedDefaults()
+  await loadData()
   ready.value = true
 })
+
+// ── 导航 ─────────────────────────────────────────────────
+
+function showList() {
+  view.value = 'list'
+  selectedRecipeId.value = null
+}
+
+function showCreate() {
+  view.value = 'create'
+}
+
+async function showDetail(recipeId: string) {
+  selectedRecipeId.value = recipeId
+  view.value = 'detail'
+  await loadAttempts(recipeId)
+}
+
+function showEdit() {
+  if (selectedRecipeId.value) {
+    view.value = 'edit'
+  }
+}
+
+// ── 创建菜谱 ─────────────────────────────────────────────
+
+async function handleCreate(data: RecipeFormData) {
+  const { recipe } = await createRecipe(repo, data)
+  // 刷新数据
+  await loadData()
+  selectedRecipeId.value = recipe.id
+  view.value = 'detail'
+  await loadAttempts(recipe.id)
+}
+
+// ── 编辑自动保存 ─────────────────────────────────────────
+
+async function handleEditChange(data: RecipeFormData) {
+  if (!selectedRecipeId.value) return
+  await updateRecipe(repo, selectedRecipeId.value, data)
+  // 刷新当前选中菜谱的版本数据
+  await refreshSelectedVersion()
+  // 刷新标签列表（可能新增了标签）
+  existingTags.value = await repo.getAllTags()
+}
+
+// ── 删除菜谱（软删）─────────────────────────────────────
+
+async function handleDelete(recipeId: string) {
+  await repo.softDeleteRecipe(recipeId)
+  await loadData()
+  view.value = 'list'
+  selectedRecipeId.value = null
+}
+
+// ── 回收站 ───────────────────────────────────────────────
+
+async function loadTrash() {
+  trashItems.value = await listTrash(repo)
+  trashClassifications.value = await listTrashClassifications(repo)
+}
+
+function showTrash() {
+  view.value = 'trash'
+  loadTrash()
+}
+
+async function handleRestoreRecipe(recipeId: string) {
+  await restoreRecipe(repo, recipeId)
+  await loadTrash()
+  await loadData()
+}
+
+async function handlePermanentlyDeleteRecipe(recipeId: string) {
+  await permanentlyDeleteRecipe(repo, recipeId)
+  await loadTrash()
+}
+
+async function handleRestoreClassification(classificationId: string) {
+  await restoreClassification(repo, classificationId)
+  await loadTrash()
+  await loadData()
+}
+
+async function handlePermanentlyDeleteClassification(classificationId: string) {
+  await permanentlyDeleteClassification(repo, classificationId)
+  await loadTrash()
+}
+
+// ── 记一次制作 ─────────────────────────────────────────────
+
+async function handleRecordAttempt(date: string, narrative: string | null) {
+  if (!selectedRecipeId.value) return
+  await recordAttempt(repo, selectedRecipeId.value, { date, narrative })
+  await loadAttempts(selectedRecipeId.value)
+}
+
+// ── 后补/修改制作记录叙述 ───────────────────────────────
+
+async function handleUpdateAttemptNarrative(attemptId: string, narrative: string | null) {
+  await updateAttemptNarrative(repo, attemptId, narrative)
+  if (selectedRecipeId.value) {
+    await loadAttempts(selectedRecipeId.value)
+  }
+}
+
+// ── 备份与恢复 ───────────────────────────────────────────
+
+const importInput = ref<HTMLInputElement | null>(null)
+
+async function handleExport() {
+  const backup = await createBackup(repo)
+  const json = serializeBackup(backup)
+  const blob = new Blob([json], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  const date = new Date().toISOString().slice(0, 10)
+  a.download = `mise-backup-${date}.json`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+function triggerImport() {
+  importInput.value?.click()
+}
+
+async function handleImportFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+
+  try {
+    const text = await file.text()
+    const backup = parseBackup(text)
+
+    if (!confirm('导入将覆盖当前全部数据，且不可撤销。确定继续？')) {
+      input.value = ''
+      return
+    }
+
+    await restoreBackup(repo, backup)
+    await loadData()
+    view.value = 'list'
+    selectedRecipeId.value = null
+  } catch (e) {
+    alert(`导入失败：${e instanceof Error ? e.message : '未知错误'}`)
+  } finally {
+    input.value = ''
+  }
+}
 </script>
 
 <template>
   <main>
-    <h1>MiSE</h1>
-    <p class="tagline">个人专属菜谱</p>
-
     <p v-if="!ready">加载中…</p>
-    <p v-else-if="recipes.length === 0">还没有菜谱，点「新建菜谱」开始记录。</p>
 
-    <ul v-else class="recipe-list">
-      <li v-for="r in recipes" :key="r.id">
-        <span class="title">
-          {{ versions.find((v) => v.id === r.currentVersionId)?.title ?? '（未知版本）' }}
-        </span>
-      </li>
-    </ul>
+    <!-- 列表视图 -->
+    <div v-else-if="view === 'list'" class="list-wrapper">
+      <RecipeList
+        :items="listItems"
+        :classifications="classifications"
+        @select="showDetail"
+        @create="showCreate"
+      />
+      <button class="btn-trash-nav" @click="showTrash">回收站</button>
+      <div class="backup-bar">
+        <button class="btn-backup" @click="handleExport">导出备份</button>
+        <button class="btn-backup" @click="triggerImport">导入恢复</button>
+        <input
+          ref="importInput"
+          type="file"
+          accept="application/json,.json"
+          class="import-input"
+          @change="handleImportFile"
+        />
+      </div>
+    </div>
+
+    <!-- 新建视图 -->
+    <RecipeForm
+      v-else-if="view === 'create'"
+      mode="create"
+      :classifications="classifications"
+      :existing-tags="existingTags"
+      @submit="handleCreate"
+      @back="showList"
+    />
+
+    <!-- 详情视图 -->
+    <RecipeDetail
+      v-else-if="view === 'detail' && selectedRecipe && selectedVersion"
+      :recipe="selectedRecipe"
+      :version="selectedVersion"
+      :classification="selectedClassification"
+      :attempts="selectedAttempts"
+      @edit="showEdit"
+      @delete="handleDelete"
+      @back="showList"
+      @record-attempt="handleRecordAttempt"
+      @update-attempt-narrative="handleUpdateAttemptNarrative"
+    />
+
+    <!-- 编辑视图 -->
+    <RecipeForm
+      v-else-if="view === 'edit' && editInitialData"
+      mode="edit"
+      :initial-data="editInitialData"
+      :classifications="classifications"
+      :existing-tags="existingTags"
+      @change="handleEditChange"
+      @back="showList"
+    />
+
+    <!-- 回收站视图 -->
+    <TrashBin
+      v-else-if="view === 'trash'"
+      :trash-items="trashItems"
+      :trash-classifications="trashClassifications"
+      @restore-recipe="handleRestoreRecipe"
+      @permanently-delete-recipe="handlePermanentlyDeleteRecipe"
+      @restore-classification="handleRestoreClassification"
+      @permanently-delete-classification="handlePermanentlyDeleteClassification"
+      @back="showList"
+    />
   </main>
 </template>
 
@@ -49,31 +373,50 @@ body {
 main {
   max-width: 640px;
   margin: 0 auto;
-  padding: 24px 16px;
+  padding: 0 16px;
 }
 
-h1 {
-  font-size: 28px;
-  margin: 0 0 4px;
+.list-wrapper {
+  position: relative;
 }
 
-.tagline {
-  color: #888;
-  margin: 0 0 24px;
+.btn-trash-nav {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  background: #757575;
+  color: #fff;
+  border: none;
+  border-radius: 20px;
+  padding: 8px 20px;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  z-index: 10;
 }
 
-.recipe-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.backup-bar {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+  padding-bottom: 80px;
 }
 
-.recipe-list li {
-  padding: 12px 0;
-  border-bottom: 1px solid #eee;
+.btn-backup {
+  background: #f0f0f0;
+  color: #333;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 14px;
+  cursor: pointer;
 }
 
-.title {
-  font-size: 16px;
+.btn-backup:hover {
+  background: #e8e8e8;
+}
+
+.import-input {
+  display: none;
 }
 </style>

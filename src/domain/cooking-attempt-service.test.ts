@@ -1,0 +1,247 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { InMemoryRepository } from './in-memory-repository'
+import { createRecipe } from './recipe-service'
+import {
+  recordAttempt,
+  updateAttemptNarrative,
+  listAttempts,
+} from './cooking-attempt-service'
+import { makeClassification, fullFormData } from './test-helpers'
+import type { Repository } from './repository'
+
+describe('CookingAttemptService', () => {
+  let repo: Repository
+  let recipeId: string
+
+  beforeEach(async () => {
+    repo = new InMemoryRepository()
+    await repo.putClassification(makeClassification())
+    const { recipe } = await createRecipe(repo, fullFormData())
+    recipeId = recipe.id
+  })
+
+  // ── 切片 1：记制作 → 计数正确 ──
+  describe('recordAttempt + 计数', () => {
+    it('记一次制作后，该菜做过 1 次', async () => {
+      const attempt = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: null,
+      })
+
+      expect(attempt.recipeId).toBe(recipeId)
+      expect(attempt.versionNumber).toBe(1)
+      expect(attempt.date).toBe('2026-01-10')
+      expect(attempt.narrative).toBeNull()
+
+      const attempts = await listAttempts(repo, recipeId)
+      expect(attempts).toHaveLength(1)
+    })
+
+    it('记多次制作后，计数正确', async () => {
+      await recordAttempt(repo, recipeId, { date: '2026-01-10', narrative: null })
+      await recordAttempt(repo, recipeId, { date: '2026-01-12', narrative: '不错' })
+      await recordAttempt(repo, recipeId, { date: '2026-01-15', narrative: '太咸了' })
+
+      const attempts = await listAttempts(repo, recipeId)
+      expect(attempts).toHaveLength(3)
+    })
+
+    it('记制作时引用当前版本的版本号', async () => {
+      const attempt = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: null,
+      })
+
+      expect(attempt.versionNumber).toBe(1)
+    })
+
+    it('菜谱不存在时抛错', async () => {
+      await expect(
+        recordAttempt(repo, 'nonexistent', { date: '2026-01-10', narrative: null }),
+      ).rejects.toThrow()
+    })
+  })
+
+  // ── 切片 2：narrative 可空可后补 ──
+  describe('narrative 可空可后补', () => {
+    it('narrative 可为空——只记制作次数', async () => {
+      const attempt = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: null,
+      })
+
+      expect(attempt.narrative).toBeNull()
+
+      const got = await repo.getAttempt(attempt.id)
+      expect(got?.narrative).toBeNull()
+    })
+
+    it('创建时有叙述，后补后改', async () => {
+      const attempt = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: '第一次做，还行',
+      })
+
+      expect(attempt.narrative).toBe('第一次做，还行')
+
+      // 后改为新的叙述
+      await updateAttemptNarrative(repo, attempt.id, '回顾：其实不太成功')
+
+      const got = await repo.getAttempt(attempt.id)
+      expect(got?.narrative).toBe('回顾：其实不太成功')
+    })
+
+    it('narrative 可后补——先记发生、后补内容', async () => {
+      const attempt = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: null,
+      })
+
+      // 后补叙述
+      await updateAttemptNarrative(repo, attempt.id, '太咸了，下次少放盐')
+
+      const got = await repo.getAttempt(attempt.id)
+      expect(got?.narrative).toBe('太咸了，下次少放盐')
+    })
+
+    it('narrative 可从有改为空', async () => {
+      const attempt = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: '临时写的',
+      })
+
+      await updateAttemptNarrative(repo, attempt.id, null)
+
+      const got = await repo.getAttempt(attempt.id)
+      expect(got?.narrative).toBeNull()
+    })
+  })
+
+  // ── 切片 3：引用版本号不变 ──
+  describe('引用版本号不变', () => {
+    it('后补叙述后 versionNumber 不变', async () => {
+      const attempt = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: null,
+      })
+      const originalVersionNumber = attempt.versionNumber
+
+      await updateAttemptNarrative(repo, attempt.id, '补写叙述')
+
+      const got = await repo.getAttempt(attempt.id)
+      expect(got?.versionNumber).toBe(originalVersionNumber)
+    })
+
+    it('多次修改叙述后 versionNumber 始终不变', async () => {
+      const attempt = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: '第一次心得',
+      })
+
+      await updateAttemptNarrative(repo, attempt.id, '第二次心得')
+      await updateAttemptNarrative(repo, attempt.id, '第三次心得')
+      await updateAttemptNarrative(repo, attempt.id, null)
+
+      const got = await repo.getAttempt(attempt.id)
+      expect(got?.versionNumber).toBe(1)
+      expect(got?.narrative).toBeNull()
+    })
+  })
+
+  // ── 切片 4：软删后 attempt 隐藏 ──
+  describe('软删后 attempt 隐藏', () => {
+    it('菜谱软删后 listAttempts 返回空', async () => {
+      await recordAttempt(repo, recipeId, { date: '2026-01-10', narrative: null })
+      await recordAttempt(repo, recipeId, { date: '2026-01-12', narrative: '不错' })
+
+      await repo.softDeleteRecipe(recipeId)
+
+      const attempts = await listAttempts(repo, recipeId)
+      expect(attempts).toHaveLength(0)
+    })
+
+    it('菜谱软删后 getAttempt 仍可取到（数据未销毁）', async () => {
+      const attempt = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: null,
+      })
+
+      await repo.softDeleteRecipe(recipeId)
+
+      // 单条 attempt 数据仍在（只是在列表中隐藏）
+      const got = await repo.getAttempt(attempt.id)
+      expect(got).toBeDefined()
+    })
+
+    it('恢复后 attempt 重新可见', async () => {
+      await recordAttempt(repo, recipeId, { date: '2026-01-10', narrative: null })
+      await recordAttempt(repo, recipeId, { date: '2026-01-12', narrative: '不错' })
+
+      await repo.softDeleteRecipe(recipeId)
+      await repo.restoreFromTrash(recipeId)
+
+      const attempts = await listAttempts(repo, recipeId)
+      expect(attempts).toHaveLength(2)
+    })
+  })
+
+  // ── 切片 5：列表按时间倒序 ──
+  describe('listAttempts 按时间倒序', () => {
+    it('制作记录按日期倒序排列', async () => {
+      await recordAttempt(repo, recipeId, { date: '2026-01-10', narrative: '第一次' })
+      await recordAttempt(repo, recipeId, { date: '2026-02-15', narrative: '第二次' })
+      await recordAttempt(repo, recipeId, { date: '2026-01-25', narrative: '第三次' })
+
+      const attempts = await listAttempts(repo, recipeId)
+      expect(attempts).toHaveLength(3)
+      expect(attempts[0].date).toBe('2026-02-15')
+      expect(attempts[1].date).toBe('2026-01-25')
+      expect(attempts[2].date).toBe('2026-01-10')
+    })
+
+    it('只有一条记录时正常返回', async () => {
+      await recordAttempt(repo, recipeId, { date: '2026-01-10', narrative: null })
+
+      const attempts = await listAttempts(repo, recipeId)
+      expect(attempts).toHaveLength(1)
+    })
+
+    it('无记录时返回空数组', async () => {
+      const attempts = await listAttempts(repo, recipeId)
+      expect(attempts).toHaveLength(0)
+    })
+
+    it('同日添加多条记录时，按 createdAt 倒序排列（最近创建的在前）', async () => {
+      // 复现用户 bug：同日添加 1,2,3,4，展示乱序。
+      // date 仅精确到日，同日多次制作靠 createdAt 区分先后。
+      const base = '2026-01-10'
+      const a1 = await recordAttempt(repo, recipeId, { date: base, narrative: '1' })
+      const a2 = await recordAttempt(repo, recipeId, { date: base, narrative: '2' })
+      const a3 = await recordAttempt(repo, recipeId, { date: base, narrative: '3' })
+      const a4 = await recordAttempt(repo, recipeId, { date: base, narrative: '4' })
+
+      // 显式覆盖 createdAt，避免同毫秒导致顺序不确定
+      await repo.putAttempt({ ...a1, createdAt: '2026-01-10T10:00:00.000Z' })
+      await repo.putAttempt({ ...a2, createdAt: '2026-01-10T11:00:00.000Z' })
+      await repo.putAttempt({ ...a3, createdAt: '2026-01-10T12:00:00.000Z' })
+      await repo.putAttempt({ ...a4, createdAt: '2026-01-10T13:00:00.000Z' })
+
+      const attempts = await listAttempts(repo, recipeId)
+      expect(attempts).toHaveLength(4)
+      // 同日：最近创建的在前
+      expect(attempts[0].narrative).toBe('4')
+      expect(attempts[1].narrative).toBe('3')
+      expect(attempts[2].narrative).toBe('2')
+      expect(attempts[3].narrative).toBe('1')
+    })
+
+    it('不同日期时仍按日期倒序（createdAt 不干扰跨日排序）', async () => {
+      await recordAttempt(repo, recipeId, { date: '2026-01-10', narrative: '早' })
+      await recordAttempt(repo, recipeId, { date: '2026-02-15', narrative: '晚' })
+
+      const attempts = await listAttempts(repo, recipeId)
+      expect(attempts[0].narrative).toBe('晚')
+      expect(attempts[1].narrative).toBe('早')
+    })
+  })
+})

@@ -9,6 +9,7 @@ export interface Recipe {
   classificationId: string | null
   collectionIds: string[]
   createdAt: string
+  deletedAt: string | null // 非 null = 已软删，进入 TrashBin
 }
 
 /** RecipeVersion：菜谱内容的一个阶段，独立可编辑的完整副本。 */
@@ -27,6 +28,7 @@ export interface RecipeVersion {
   note: string | null
   createdAt: string
   updatedAt: string
+  deletedAt: string | null // 非 null = 已随菜谱软删
 }
 
 /** Ingredient：一味食材，name 为自由字符串。 */
@@ -50,7 +52,8 @@ export interface CookingAttempt {
   id: string
   recipeId: string
   versionNumber: number // 引用的 RecipeVersion 版本号，引用本身不动
-  date: string
+  date: string // YYYY-MM-DD，用户选择的制作日期
+  createdAt: string // ISO 时间戳，记录创建时刻，用于同日多次制作的排序
   narrative: string | null
   imageRefs: ImageReference[]
 }
@@ -73,6 +76,7 @@ export interface Classification {
   id: string
   name: string
   parentId: string | null // null = 根
+  deletedAt: string | null // 非 null = 已软删，进入 TrashBin
 }
 
 /** Collection：用户自建的命名分组，多对多。 */
@@ -96,10 +100,10 @@ export class MiSEDatabase extends Dexie {
     super('MiSE')
     this.version(1).stores({
       // 主键 & 索引： Dexie 语法只列索引键，不列字段
-      recipes: 'id, currentVersionId, classificationId, createdAt',
+      recipes: 'id, currentVersionId, classificationId, createdAt, deletedAt',
       versions: 'id, recipeId, versionNumber, [recipeId+versionNumber], title, updatedAt',
-      attempts: 'id, recipeId, versionNumber, date',
-      classifications: 'id, parentId',
+      attempts: 'id, recipeId, versionNumber, date, createdAt',
+      classifications: 'id, parentId, deletedAt',
       collections: 'id, isDefault',
       assets: 'id, createdAt',
     })
@@ -128,6 +132,7 @@ export async function seedDefaults(): Promise<void> {
         id: crypto.randomUUID(),
         name,
         parentId: null,
+        deletedAt: null,
       })),
     )
   }
