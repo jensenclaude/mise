@@ -49,17 +49,18 @@ export class DexieRepository implements Repository {
   }
 
   async deleteRecipe(id: string): Promise<void> {
-    // 先收集要删的版本与制作记录的图片引用，递减 refCount
-    const versions = await db.versions.where('recipeId').equals(id).toArray()
-    const attempts = await db.attempts.where('recipeId').equals(id).toArray()
-    const assetIds: string[] = []
-    for (const v of versions) assetIds.push(...this.collectVersionAssetIds(v))
-    for (const a of attempts) assetIds.push(...this.collectAttemptAssetIds(a))
-    await this.decrementAssets(assetIds)
-    // 级联删除版本与制作记录
-    await db.recipes.delete(id)
-    await db.versions.where('recipeId').equals(id).delete()
-    await db.attempts.where('recipeId').equals(id).delete()
+    // refCount 递减与实际删除在同一事务内（ADR-0005）
+    await db.transaction('rw', [db.recipes, db.versions, db.attempts, db.assets], async () => {
+      const versions = await db.versions.where('recipeId').equals(id).toArray()
+      const attempts = await db.attempts.where('recipeId').equals(id).toArray()
+      const assetIds: string[] = []
+      for (const v of versions) assetIds.push(...this.collectVersionAssetIds(v))
+      for (const a of attempts) assetIds.push(...this.collectAttemptAssetIds(a))
+      await this.decrementAssets(assetIds)
+      await db.recipes.delete(id)
+      await db.versions.where('recipeId').equals(id).delete()
+      await db.attempts.where('recipeId').equals(id).delete()
+    })
   }
 
   // ── RecipeVersion ──
@@ -79,11 +80,13 @@ export class DexieRepository implements Repository {
   }
 
   async deleteVersion(id: string): Promise<void> {
-    const v = await db.versions.get(id)
-    if (v) {
-      await this.decrementAssets(this.collectVersionAssetIds(v))
-    }
-    await db.versions.delete(id)
+    await db.transaction('rw', [db.versions, db.assets], async () => {
+      const v = await db.versions.get(id)
+      if (v) {
+        await this.decrementAssets(this.collectVersionAssetIds(v))
+      }
+      await db.versions.delete(id)
+    })
   }
 
   // ── CookingAttempt ──
@@ -103,11 +106,13 @@ export class DexieRepository implements Repository {
   }
 
   async deleteAttempt(id: string): Promise<void> {
-    const a = await db.attempts.get(id)
-    if (a) {
-      await this.decrementAssets(this.collectAttemptAssetIds(a))
-    }
-    await db.attempts.delete(id)
+    await db.transaction('rw', [db.attempts, db.assets], async () => {
+      const a = await db.attempts.get(id)
+      if (a) {
+        await this.decrementAssets(this.collectAttemptAssetIds(a))
+      }
+      await db.attempts.delete(id)
+    })
   }
 
   // ── Classification ──
@@ -172,6 +177,34 @@ export class DexieRepository implements Repository {
 
   async applyImageChanges(newAssets: BinaryAsset[], removedAssetIds: string[]): Promise<void> {
     await db.transaction('rw', db.assets, async () => {
+      for (const a of newAssets) {
+        await db.assets.put(a)
+      }
+      await this.decrementAssets(removedAssetIds)
+    })
+  }
+
+  async commitVersionWithImages(
+    version: RecipeVersion,
+    newAssets: BinaryAsset[],
+    removedAssetIds: string[],
+  ): Promise<void> {
+    await db.transaction('rw', [db.versions, db.assets], async () => {
+      await db.versions.put(version)
+      for (const a of newAssets) {
+        await db.assets.put(a)
+      }
+      await this.decrementAssets(removedAssetIds)
+    })
+  }
+
+  async commitAttemptWithImages(
+    attempt: CookingAttempt,
+    newAssets: BinaryAsset[],
+    removedAssetIds: string[],
+  ): Promise<void> {
+    await db.transaction('rw', [db.attempts, db.assets], async () => {
+      await db.attempts.put(attempt)
       for (const a of newAssets) {
         await db.assets.put(a)
       }

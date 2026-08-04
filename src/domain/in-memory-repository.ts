@@ -200,6 +200,31 @@ export class InMemoryRepository implements Repository {
     this.decrementAssets(removedAssetIds)
   }
 
+  async commitVersionWithImages(
+    version: RecipeVersion,
+    newAssets: BinaryAsset[],
+    removedAssetIds: string[],
+  ): Promise<void> {
+    // 内存操作天然原子，顺序执行即可
+    this.versions.set(version.id, structuredClone(version))
+    for (const a of newAssets) {
+      this.assets.set(a.id, structuredClone(a))
+    }
+    this.decrementAssets(removedAssetIds)
+  }
+
+  async commitAttemptWithImages(
+    attempt: CookingAttempt,
+    newAssets: BinaryAsset[],
+    removedAssetIds: string[],
+  ): Promise<void> {
+    this.attempts.set(attempt.id, structuredClone(attempt))
+    for (const a of newAssets) {
+      this.assets.set(a.id, structuredClone(a))
+    }
+    this.decrementAssets(removedAssetIds)
+  }
+
   // ── 搜索 ──
 
   /** 遍历指定分类的子分类，对满足 predicate 的子分类执行 action。 */

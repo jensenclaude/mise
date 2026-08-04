@@ -14,10 +14,13 @@ const props = defineProps<{
 const url = ref<string | null>(null)
 const loaded = ref(false)
 const error = ref(false)
+let loading = false
 let observer: IntersectionObserver | null = null
 let el: HTMLElement | null = null
 
 async function load() {
+  if (loading || loaded.value || error.value) return // 幂等：防 observer + fallback 重复触发
+  loading = true
   const u = await getImageUrl(props.repo, props.assetId)
   if (u) {
     url.value = u
@@ -25,6 +28,7 @@ async function load() {
   } else {
     error.value = true
   }
+  loading = false
 }
 
 function setEl(node: HTMLElement | null) {

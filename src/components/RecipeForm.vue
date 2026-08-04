@@ -148,11 +148,16 @@ function onTagInputBlur() {
 // ── dirty 状态 ───────────────────────────────────────────
 
 const dirty = ref(false)
+let skipInitialDirty = true
 
-// 深度 watch 表单 + 图片草稿，任何改动置 dirty
+// 深度 watch 表单 + 图片草稿，任何改动置 dirty（跳过初始化触发）
 watch(
   [form, coverImages, stepImages],
   () => {
+    if (skipInitialDirty) {
+      skipInitialDirty = false
+      return
+    }
     dirty.value = true
   },
   { deep: true },

@@ -118,11 +118,6 @@ export async function createRecipe(
     return { ...step, imageRefs }
   })
 
-  // 一次性写入所有新 asset
-  if (newAssets.length > 0) {
-    await repo.applyImageChanges(newAssets, [])
-  }
-
   const version: RecipeVersion = {
     id: versionId,
     recipeId,
@@ -151,7 +146,8 @@ export async function createRecipe(
   }
 
   await repo.putRecipe(recipe)
-  await repo.putVersion(version)
+  // 版本写入与图片 asset 写入在同一事务（ADR-0005）
+  await repo.commitVersionWithImages(version, newAssets, [])
 
   return { recipe, version }
 }
@@ -233,11 +229,6 @@ export async function updateRecipe(
     }
   }
 
-  // 一次性提交图片变更
-  if (newAssets.length > 0 || removedAssetIds.length > 0) {
-    await repo.applyImageChanges(newAssets, removedAssetIds)
-  }
-
   const updatedVersion: RecipeVersion = {
     ...version,
     title: data.title,
@@ -258,7 +249,8 @@ export async function updateRecipe(
   }
 
   await repo.putRecipe(updatedRecipe)
-  await repo.putVersion(updatedVersion)
+  // 版本写入与图片引用变更在同一事务（ADR-0005）
+  await repo.commitVersionWithImages(updatedVersion, newAssets, removedAssetIds)
 }
 
 /**

@@ -55,10 +55,6 @@ export async function recordAttempt(
     }
   }
 
-  if (newAssets.length > 0) {
-    await repo.applyImageChanges(newAssets, [])
-  }
-
   const attempt: CookingAttempt = {
     id: generateId(),
     recipeId,
@@ -69,7 +65,8 @@ export async function recordAttempt(
     imageRefs,
   }
 
-  await repo.putAttempt(attempt)
+  // 制作记录写入与图片 asset 写入在同一事务（ADR-0005）
+  await repo.commitAttemptWithImages(attempt, newAssets, [])
   return attempt
 }
 
@@ -121,17 +118,14 @@ export async function updateAttemptNarrative(
     imageRefs.push(...attempt.imageRefs)
   }
 
-  if (newAssets.length > 0 || removedAssetIds.length > 0) {
-    await repo.applyImageChanges(newAssets, removedAssetIds)
-  }
-
   const updated: CookingAttempt = {
     ...attempt,
     narrative,
     imageRefs,
   }
 
-  await repo.putAttempt(updated)
+  // 制作记录写入与图片引用变更在同一事务（ADR-0005）
+  await repo.commitAttemptWithImages(updated, newAssets, removedAssetIds)
 }
 
 /**

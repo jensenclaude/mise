@@ -13,6 +13,7 @@ import {
   permanentlyDeleteClassification,
 } from './domain/trash-service'
 import { createBackup, serializeBackup, parseBackup, restoreBackup } from './domain/backup-service'
+import { clearImageCache } from './image-cache'
 import type { TrashItem } from './domain/repository'
 import RecipeList, { type RecipeListItem } from './components/RecipeList.vue'
 import RecipeForm from './components/RecipeForm.vue'
@@ -183,6 +184,7 @@ async function handleCreate(data: RecipeFormData) {
 async function handleEditSubmit(data: RecipeFormData) {
   if (!selectedRecipeId.value) return
   await updateRecipe(repo, selectedRecipeId.value, data)
+  clearImageCache() // 旧 asset 可能被物理删除，清悬空 objectURL
   // 刷新当前选中菜谱的版本数据
   await refreshSelectedVersion()
   // 刷新标签列表（可能新增了标签）
@@ -218,6 +220,7 @@ async function handleRestoreRecipe(recipeId: string) {
 
 async function handlePermanentlyDeleteRecipe(recipeId: string) {
   await permanentlyDeleteRecipe(repo, recipeId)
+  clearImageCache() // 彻底删除连 asset 一起物理删，清缓存
   await loadTrash()
 }
 
@@ -229,6 +232,7 @@ async function handleRestoreClassification(classificationId: string) {
 
 async function handlePermanentlyDeleteClassification(classificationId: string) {
   await permanentlyDeleteClassification(repo, classificationId)
+  clearImageCache() // 级联彻底删除连 asset 一起物理删
   await loadTrash()
 }
 

@@ -104,6 +104,23 @@ export interface Repository {
    * @param removedAssetIds 不再被引用的 asset id（refCount 递减）
    */
   applyImageChanges(newAssets: BinaryAsset[], removedAssetIds: string[]): Promise<void>
+  /**
+   * 原子地写入版本 + 提交图片引用变更——putVersion 与 applyImageChanges 在同一事务。
+   * 满足 ADR-0005：ImageReference 增删与 refCount 更新不可分离。
+   */
+  commitVersionWithImages(
+    version: RecipeVersion,
+    newAssets: BinaryAsset[],
+    removedAssetIds: string[],
+  ): Promise<void>
+  /**
+   * 原子地写入制作记录 + 提交图片引用变更——putAttempt 与 applyImageChanges 在同一事务。
+   */
+  commitAttemptWithImages(
+    attempt: CookingAttempt,
+    newAssets: BinaryAsset[],
+    removedAssetIds: string[],
+  ): Promise<void>
 
   // ── 搜索（不含回收站）──
   /** 按菜名搜索（大小写/空白容错）。 */
