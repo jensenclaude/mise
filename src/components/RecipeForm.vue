@@ -177,20 +177,43 @@ onBeforeUnmount(() => {
 
 // ── 提交 ─────────────────────────────────────────────────
 
-/** 将空串归一化为 null，保持与 RecipeVersion 类型声明一致。
- *  同时深拷贝剥掉 Vue reactive Proxy——表单值里的 ingredients/steps 是
- *  响应式对象，直接传给 IndexedDB 会触发 DataCloneError（Proxy 不可克隆）。
- *  含 Blob 的字段不能用 JSON 序列化，用 structuredClone 保留 Blob。 */
+/** 深拷贝表单数据为纯对象，剥掉 Vue 响应式 Proxy，使其可被 IndexedDB 克隆。
+ *  不能用 JSON.parse(JSON.stringify())——会丢 Blob。不能用 structuredClone——Proxy 不可克隆。
+ *  手动递归构造纯对象，Blob 直接传递（Blob 本身不是 Proxy）。 */
 function toPlainData(data: RecipeFormData): RecipeFormData {
-  const normalized: RecipeFormData = {
-    ...data,
+  return {
+    title: data.title,
     description: data.description === '' ? null : data.description,
-    note: data.note === '' ? null : data.note,
+    ingredients: data.ingredients.map((ing) => ({
+      name: ing.name,
+      amount: ing.amount,
+      unit: ing.unit,
+      optional: ing.optional,
+    })),
+    steps: data.steps.map((s) => ({
+      order: s.order,
+      description: s.description,
+      duration: s.duration,
+      imageRefs: s.imageRefs.map((r) => ({ assetId: r.assetId, caption: r.caption })),
+    })),
+    classificationId: data.classificationId,
+    tags: [...data.tags],
     cookingTime: typeof data.cookingTime === 'number' ? data.cookingTime : null,
-    coverImages: data.coverImages.map((d) => ({ ...d })),
-    stepImages: data.stepImages.map((arr) => arr.map((d) => ({ ...d }))),
+    difficulty: data.difficulty,
+    note: data.note === '' ? null : data.note,
+    coverImages: data.coverImages.map((d) => ({
+      id: d.id,
+      newBlob: d.newBlob,
+      existing: d.existing ? { assetId: d.existing.assetId, caption: d.existing.caption } : undefined,
+      previewUrl: d.previewUrl,
+    })),
+    stepImages: data.stepImages.map((arr) => arr.map((d) => ({
+      id: d.id,
+      newBlob: d.newBlob,
+      existing: d.existing ? { assetId: d.existing.assetId, caption: d.existing.caption } : undefined,
+      previewUrl: d.previewUrl,
+    }))),
   }
-  return structuredClone(normalized)
 }
 
 function handleSubmit() {

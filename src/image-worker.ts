@@ -39,7 +39,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
 
     const webpBlob = await canvas.convertToBlob({ type: 'image/webp', quality: WEBP_QUALITY })
     const response: WorkerResponse = { ok: true, blob: webpBlob, width, height }
-    ;(self as unknown as Worker).postMessage(response, [webpBlob])
+    ;(self as unknown as Worker).postMessage(response)
   } catch (err) {
     const response: WorkerErrorResponse = { ok: false, error: (err as Error).message }
     ;(self as unknown as Worker).postMessage(response)

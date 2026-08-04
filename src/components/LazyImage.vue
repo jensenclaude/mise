@@ -7,6 +7,8 @@ const props = defineProps<{
   assetId: string
   repo: Repository
   alt?: string
+  width?: string
+  height?: string
 }>()
 
 const url = ref<string | null>(null)
@@ -45,7 +47,18 @@ onMounted(() => {
     },
     { rootMargin: '50px' },
   )
-  if (el) observer.observe(el)
+  if (el) {
+    observer.observe(el)
+  }
+  // Fallback：某些环境（headless、移动端）IntersectionObserver 可能不及时触发，
+  // 短延迟后若仍未加载则直接加载。
+  setTimeout(() => {
+    if (!loaded.value && !error.value) {
+      load()
+      observer?.disconnect()
+      observer = null
+    }
+  }, 300)
 })
 
 watch(() => props.assetId, () => {
@@ -66,7 +79,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="setEl" class="lazy-image" :class="{ 'is-error': error }">
+  <div
+    ref="setEl"
+    class="lazy-image"
+    :class="{ 'is-error': error }"
+    :style="{ width: width ?? '120px', height: height ?? '120px' }"
+  >
     <img v-if="loaded && url" :src="url" :alt="alt ?? ''" />
     <span v-else-if="error" class="placeholder">⚠️</span>
     <span v-else class="placeholder">···</span>

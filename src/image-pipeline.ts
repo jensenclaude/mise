@@ -56,6 +56,7 @@ export async function processImage(blob: Blob, kind: ImageKind): Promise<Blob> {
       }
     }
     w.addEventListener('message', handler)
-    w.postMessage({ blob, kind }, [blob])
+    // 不 transfer 输入 blob（Worker 需要读取它），仅 Worker 返回时 transfer 输出
+    w.postMessage({ blob, kind })
   })
 }
