@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import type { Recipe, RecipeVersion, Classification } from '../db'
-import { matchesQuery } from '../domain/search-service'
+import { matchesQuery, compareTitles, type SortOrder } from '../domain/search-service'
 
 export interface RecipeListItem {
   recipe: Recipe
@@ -20,6 +20,7 @@ const emit = defineEmits<{
 
 const selectedClassification = ref<string | null>(null)
 const searchQuery = ref('')
+const sortOrder = ref<SortOrder>('asc')
 
 const filteredItems = computed(() => {
   let result = props.items
@@ -43,7 +44,10 @@ const filteredItems = computed(() => {
     )
   }
 
-  return result
+  // 按标题自然排序（数字按数值，中文按拼音）
+  return [...result].sort((a, b) =>
+    compareTitles(a.version.title, b.version.title, sortOrder.value),
+  )
 })
 </script>
 
@@ -63,6 +67,13 @@ const filteredItems = computed(() => {
         placeholder="按菜名或食材搜索…"
         class="search-input"
       />
+      <button
+        class="sort-toggle"
+        :title="sortOrder === 'asc' ? '当前升序，点击切换降序' : '当前降序，点击切换升序'"
+        @click="sortOrder = sortOrder === 'asc' ? 'desc' : 'asc'"
+      >
+        {{ sortOrder === 'asc' ? 'A→Z' : 'Z→A' }}
+      </button>
     </div>
 
     <!-- 分类筛选 -->
@@ -149,17 +160,35 @@ const filteredItems = computed(() => {
 }
 
 .search-bar {
+  display: flex;
+  gap: 8px;
   margin-bottom: 16px;
 }
 
 .search-input {
-  width: 100%;
+  flex: 1;
   padding: 10px 14px;
   border: 1px solid #ddd;
   border-radius: 8px;
   font-size: 15px;
   font-family: inherit;
   box-sizing: border-box;
+}
+
+.sort-toggle {
+  padding: 10px 14px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 14px;
+  color: #555;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sort-toggle:hover {
+  border-color: #1976d2;
+  color: #1976d2;
 }
 
 .search-input:focus {
