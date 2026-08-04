@@ -1,13 +1,15 @@
-import type { CookingAttempt } from '../db'
+import type { CookingAttempt, ImageReference, BinaryAsset } from '../db'
 import type { Repository } from './repository'
+import type { DraftImage } from './recipe-service'
 import { generateId } from './utils'
 
 // ── 类型 ─────────────────────────────────────────────────
 
-/** 记制作时的输入——日期 + 可选叙述。 */
+/** 记制作时的输入——日期 + 可选叙述 + 成品照草稿。 */
 export interface AttemptInput {
   date: string
   narrative: string | null
+  images?: DraftImage[]
 }
 
 // ── 领域服务 ─────────────────────────────────────────────
@@ -32,14 +34,39 @@ export async function recordAttempt(
     throw new Error(`版本不存在: ${recipe.currentVersionId}`)
   }
 
+  const timestamp = new Date().toISOString()
+
+  // ── 处理成品照草稿：新建 asset + 生成 ImageReference ──
+  const imageRefs: ImageReference[] = []
+  const newAssets: BinaryAsset[] = []
+
+  for (const draft of input.images ?? []) {
+    if (draft.newBlob) {
+      const assetId = generateId()
+      newAssets.push({
+        id: assetId,
+        blob: draft.newBlob,
+        createdAt: timestamp,
+        refCount: 1,
+      })
+      imageRefs.push({ assetId, caption: null })
+    } else if (draft.existing) {
+      imageRefs.push(draft.existing)
+    }
+  }
+
+  if (newAssets.length > 0) {
+    await repo.applyImageChanges(newAssets, [])
+  }
+
   const attempt: CookingAttempt = {
     id: generateId(),
     recipeId,
     versionNumber: version.versionNumber,
     date: input.date,
-    createdAt: new Date().toISOString(),
+    createdAt: timestamp,
     narrative: input.narrative,
-    imageRefs: [],
+    imageRefs,
   }
 
   await repo.putAttempt(attempt)
@@ -47,8 +74,9 @@ export async function recordAttempt(
 }
 
 /**
- * 后补/修改某条制作记录的叙述。
+ * 后补/修改某条制作记录的叙述与成品照。
  * narrative 可从空改为有内容、从有内容改为空、或改为新内容。
+ * images 为成品照草稿，传入时对比已有引用算出增删，一次性提交。
  * versionNumber 不变——做的是哪个版本就是哪个版本。
  * attempt 不存在时抛错。
  */
@@ -56,15 +84,51 @@ export async function updateAttemptNarrative(
   repo: Repository,
   attemptId: string,
   narrative: string | null,
+  images?: DraftImage[],
 ): Promise<void> {
   const attempt = await repo.getAttempt(attemptId)
   if (!attempt) {
     throw new Error(`制作记录不存在: ${attemptId}`)
   }
 
+  const timestamp = new Date().toISOString()
+  const newAssets: BinaryAsset[] = []
+  const removedAssetIds: string[] = []
+
+  const oldAssetIds = new Set(attempt.imageRefs.map((r) => r.assetId))
+  const retainedAssetIds = new Set<string>()
+
+  const imageRefs: ImageReference[] = []
+  if (images) {
+    for (const draft of images) {
+      if (draft.newBlob) {
+        const assetId = generateId()
+        newAssets.push({ id: assetId, blob: draft.newBlob, createdAt: timestamp, refCount: 1 })
+        imageRefs.push({ assetId, caption: null })
+      } else if (draft.existing) {
+        imageRefs.push(draft.existing)
+        retainedAssetIds.add(draft.existing.assetId)
+      }
+    }
+
+    for (const oldId of oldAssetIds) {
+      if (!retainedAssetIds.has(oldId)) {
+        removedAssetIds.push(oldId)
+      }
+    }
+  } else {
+    // 没传 images，保持原有引用
+    imageRefs.push(...attempt.imageRefs)
+  }
+
+  if (newAssets.length > 0 || removedAssetIds.length > 0) {
+    await repo.applyImageChanges(newAssets, removedAssetIds)
+  }
+
   const updated: CookingAttempt = {
     ...attempt,
     narrative,
+    imageRefs,
   }
 
   await repo.putAttempt(updated)

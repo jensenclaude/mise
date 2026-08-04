@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { Recipe, RecipeVersion, Classification, CookingAttempt } from '../db'
-import { DIFFICULTY_LABELS } from '../domain/recipe-service'
+import { DIFFICULTY_LABELS, type DraftImage } from '../domain/recipe-service'
+import type { Repository } from '../domain/repository'
+import LazyImage from './LazyImage.vue'
+import ImageInput from './ImageInput.vue'
 
 const props = defineProps<{
+  repo: Repository
   recipe: Recipe
   version: RecipeVersion
   classification: Classification | null
@@ -14,8 +18,8 @@ const emit = defineEmits<{
   edit: [recipeId: string]
   delete: [recipeId: string]
   back: []
-  recordAttempt: [date: string, narrative: string | null]
-  updateAttemptNarrative: [attemptId: string, narrative: string | null]
+  recordAttempt: [date: string, narrative: string | null, images: DraftImage[]]
+  updateAttemptNarrative: [attemptId: string, narrative: string | null, images?: DraftImage[]]
 }>()
 
 // ── 记一次制作 ───────────────────────────────────────────
@@ -26,36 +30,46 @@ function today(): string {
 
 const attemptDate = ref(today())
 const attemptNarrative = ref('')
+const attemptImages = ref<DraftImage[]>([])
 
 function handleRecord() {
   const narrative = attemptNarrative.value.trim()
-  emit('recordAttempt', attemptDate.value, narrative || null)
+  emit('recordAttempt', attemptDate.value, narrative || null, attemptImages.value)
   // 重置表单
   attemptDate.value = today()
   attemptNarrative.value = ''
+  attemptImages.value = []
 }
 
 // ── 后补编辑叙述 ─────────────────────────────────────────
 
 const editingId = ref<string | null>(null)
 const editingNarrative = ref('')
+const editingImages = ref<DraftImage[]>([])
 
 function startEdit(attempt: CookingAttempt) {
   editingId.value = attempt.id
   editingNarrative.value = attempt.narrative ?? ''
+  editingImages.value = attempt.imageRefs.map((ref) => ({
+    id: ref.assetId,
+    existing: ref,
+    previewUrl: '',
+  }))
 }
 
 function cancelEdit() {
   editingId.value = null
   editingNarrative.value = ''
+  editingImages.value = []
 }
 
 function saveEdit() {
   if (!editingId.value) return
   const narrative = editingNarrative.value.trim()
-  emit('updateAttemptNarrative', editingId.value, narrative || null)
+  emit('updateAttemptNarrative', editingId.value, narrative || null, editingImages.value)
   editingId.value = null
   editingNarrative.value = ''
+  editingImages.value = []
 }
 </script>
 
@@ -71,6 +85,18 @@ function saveEdit() {
 
     <h1 class="detail-title">{{ version.title }}</h1>
     <p v-if="version.description" class="detail-description">{{ version.description }}</p>
+
+    <!-- 封面图 -->
+    <div v-if="version.coverImageRefs.length > 0" class="cover-images">
+      <LazyImage
+        v-for="ref in version.coverImageRefs"
+        :key="ref.assetId"
+        :repo="repo"
+        :asset-id="ref.assetId"
+        :alt="version.title"
+        class="cover-image"
+      />
+    </div>
 
     <div class="meta-row">
       <span v-if="classification" class="meta-item">分类：{{ classification.name }}</span>
@@ -106,8 +132,20 @@ function saveEdit() {
       <h2 class="section-title">步骤</h2>
       <ol class="step-list">
         <li v-for="(step, i) in version.steps" :key="i" class="step-item">
-          <span class="step-order">{{ i + 1 }}</span>
-          <span class="step-text">{{ step.description }}</span>
+          <div class="step-content">
+            <span class="step-order">{{ i + 1 }}</span>
+            <span class="step-text">{{ step.description }}</span>
+          </div>
+          <div v-if="step.imageRefs.length > 0" class="step-images">
+            <LazyImage
+              v-for="ref in step.imageRefs"
+              :key="ref.assetId"
+              :repo="repo"
+              :asset-id="ref.assetId"
+              :alt="`步骤${i + 1}图`"
+              class="step-image"
+            />
+          </div>
         </li>
       </ol>
     </section>
@@ -134,6 +172,7 @@ function saveEdit() {
           class="attempt-narrative-input"
           rows="2"
         ></textarea>
+        <ImageInput v-model="attemptImages" kind="attempt" label="成品照" />
         <button class="btn-record" @click="handleRecord">记一次制作</button>
       </div>
 
@@ -153,7 +192,7 @@ function saveEdit() {
             <button v-else class="btn-edit-narrative" @click="cancelEdit">取消</button>
           </div>
 
-          <!-- 非编辑态：展示叙述 -->
+          <!-- 非编辑态：展示叙述 + 成品照 -->
           <p
             v-if="editingId !== attempt.id"
             class="attempt-narrative"
@@ -161,8 +200,21 @@ function saveEdit() {
           >
             {{ attempt.narrative || '未填写' }}
           </p>
+          <div
+            v-if="editingId !== attempt.id && attempt.imageRefs.length > 0"
+            class="attempt-images"
+          >
+            <LazyImage
+              v-for="ref in attempt.imageRefs"
+              :key="ref.assetId"
+              :repo="repo"
+              :asset-id="ref.assetId"
+              alt="成品照"
+              class="attempt-image"
+            />
+          </div>
 
-          <!-- 编辑态：textarea + 保存 -->
+          <!-- 编辑态：textarea + 图片编辑 + 保存 -->
           <div v-else class="attempt-edit-area">
             <textarea
               v-model="editingNarrative"
@@ -170,6 +222,7 @@ function saveEdit() {
               class="attempt-narrative-input"
               rows="2"
             ></textarea>
+            <ImageInput v-model="editingImages" kind="attempt" label="成品照" />
             <button class="btn-save-narrative" @click="saveEdit">保存</button>
           </div>
         </li>
@@ -239,6 +292,19 @@ function saveEdit() {
 .detail-description {
   color: #666;
   margin: 0 0 12px;
+}
+
+.cover-images {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.cover-image {
+  width: 200px;
+  height: 150px;
+  border-radius: 8px;
 }
 
 .meta-row {
@@ -326,11 +392,14 @@ function saveEdit() {
 }
 
 .step-item {
+  padding: 8px 0;
+  font-size: 15px;
+}
+
+.step-content {
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  padding: 8px 0;
-  font-size: 15px;
 }
 
 .step-order {
@@ -350,6 +419,20 @@ function saveEdit() {
 .step-text {
   padding-top: 2px;
   line-height: 1.5;
+}
+
+.step-images {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  margin-left: 36px;
+}
+
+.step-image {
+  width: 120px;
+  height: 90px;
+  border-radius: 6px;
 }
 
 .note-text {
@@ -485,6 +568,19 @@ function saveEdit() {
 
 .narrative-empty {
   color: #bbb;
+}
+
+.attempt-images {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.attempt-image {
+  width: 120px;
+  height: 90px;
+  border-radius: 6px;
 }
 
 .attempt-edit-area {

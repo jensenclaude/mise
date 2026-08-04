@@ -1,0 +1,96 @@
+<script setup lang="ts">
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import type { Repository } from '../domain/repository'
+import { getImageUrl } from '../image-cache'
+
+const props = defineProps<{
+  assetId: string
+  repo: Repository
+  alt?: string
+}>()
+
+const url = ref<string | null>(null)
+const loaded = ref(false)
+const error = ref(false)
+let observer: IntersectionObserver | null = null
+let el: HTMLElement | null = null
+
+async function load() {
+  const u = await getImageUrl(props.repo, props.assetId)
+  if (u) {
+    url.value = u
+    loaded.value = true
+  } else {
+    error.value = true
+  }
+}
+
+function setEl(node: HTMLElement | null) {
+  el = node
+  if (node && observer) {
+    observer.observe(node)
+  }
+}
+
+onMounted(() => {
+  observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          load()
+          observer?.disconnect()
+          observer = null
+        }
+      }
+    },
+    { rootMargin: '50px' },
+  )
+  if (el) observer.observe(el)
+})
+
+watch(() => props.assetId, () => {
+  loaded.value = false
+  error.value = false
+  url.value = null
+  // 重新观察
+  if (el && observer) {
+    observer.observe(el)
+  } else if (!observer) {
+    load()
+  }
+})
+
+onBeforeUnmount(() => {
+  observer?.disconnect()
+})
+</script>
+
+<template>
+  <div ref="setEl" class="lazy-image" :class="{ 'is-error': error }">
+    <img v-if="loaded && url" :src="url" :alt="alt ?? ''" />
+    <span v-else-if="error" class="placeholder">⚠️</span>
+    <span v-else class="placeholder">···</span>
+  </div>
+</template>
+
+<style scoped>
+.lazy-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5f5f5;
+  overflow: hidden;
+}
+.lazy-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.placeholder {
+  color: #bbb;
+  font-size: 14px;
+}
+.is-error .placeholder {
+  color: #e74c3c;
+}
+</style>

@@ -4,6 +4,7 @@ import {
   createRecipe,
   updateRecipe,
   getCurrentVersion,
+  type DraftImage,
 } from './recipe-service'
 import { makeClassification, fullFormData } from './test-helpers'
 import type { Repository } from './repository'
@@ -183,6 +184,123 @@ describe('RecipeService', () => {
       }
       const current = await getCurrentVersion(repo, fakeRecipe)
       expect(current).toBeUndefined()
+    })
+  })
+
+  // ── 切片 5：图片管线 ──
+  describe('图片管线', () => {
+    function makeCoverDraft(): DraftImage {
+      return {
+        id: crypto.randomUUID(),
+        newBlob: new Blob(['cover-webp'], { type: 'image/webp' }),
+        previewUrl: 'blob:cover',
+      }
+    }
+
+    function makeStepDraft(): DraftImage {
+      return {
+        id: crypto.randomUUID(),
+        newBlob: new Blob(['step-webp'], { type: 'image/webp' }),
+        previewUrl: 'blob:step',
+      }
+    }
+
+    it('createRecipe 带封面图草稿 → asset 存入 + refCount=1 + coverImageRefs 正确', async () => {
+      await repo.putClassification(makeClassification())
+      const coverDraft = makeCoverDraft()
+      const data = fullFormData({ coverImages: [coverDraft] })
+
+      const { version } = await createRecipe(repo, data)
+
+      // coverImageRefs 正确
+      expect(version.coverImageRefs).toHaveLength(1)
+      const ref = version.coverImageRefs[0]
+      expect(ref.caption).toBeNull()
+
+      // asset 存入 + refCount=1
+      const asset = await repo.getAsset(ref.assetId)
+      expect(asset).toBeDefined()
+      expect(asset!.refCount).toBe(1)
+    })
+
+    it('createRecipe 带步骤图草稿 → step.imageRefs 正确 + asset refCount=1', async () => {
+      await repo.putClassification(makeClassification())
+      const stepDraft = makeStepDraft()
+      const data = fullFormData({
+        steps: [
+          { order: 1, description: 'step1', duration: null, imageRefs: [] },
+          { order: 2, description: 'step2', duration: null, imageRefs: [] },
+        ],
+        stepImages: [[stepDraft], []],
+      })
+
+      const { version } = await createRecipe(repo, data)
+
+      expect(version.steps).toHaveLength(2)
+      expect(version.steps[0].imageRefs).toHaveLength(1)
+      expect(version.steps[1].imageRefs).toHaveLength(0)
+
+      const asset = await repo.getAsset(version.steps[0].imageRefs[0].assetId)
+      expect(asset).toBeDefined()
+      expect(asset!.refCount).toBe(1)
+    })
+
+    it('updateRecipe 删图 → applyImageChanges 递减 refCount + 归零删', async () => {
+      await repo.putClassification(makeClassification())
+      const coverDraft = makeCoverDraft()
+      const data = fullFormData({ coverImages: [coverDraft] })
+      const { recipe, version } = await createRecipe(repo, data)
+
+      const assetId = version.coverImageRefs[0].assetId
+
+      // 编辑：删掉封面图
+      await updateRecipe(repo, recipe.id, fullFormData({ coverImages: [] }))
+
+      // asset 应被物理删除
+      const got = await repo.getAsset(assetId)
+      expect(got).toBeUndefined()
+
+      // version.coverImageRefs 清空
+      const gotVersion = await repo.getVersion(version.id)
+      expect(gotVersion!.coverImageRefs).toHaveLength(0)
+    })
+
+    it('updateRecipe 加图 → 新 asset 存入', async () => {
+      await repo.putClassification(makeClassification())
+      const { recipe, version } = await createRecipe(repo, fullFormData())
+
+      expect(version.coverImageRefs).toHaveLength(0)
+
+      // 编辑：加一张封面图
+      const newDraft = makeCoverDraft()
+      await updateRecipe(repo, recipe.id, fullFormData({ coverImages: [newDraft] }))
+
+      const gotVersion = await repo.getVersion(version.id)
+      expect(gotVersion!.coverImageRefs).toHaveLength(1)
+
+      const asset = await repo.getAsset(gotVersion!.coverImageRefs[0].assetId)
+      expect(asset).toBeDefined()
+      expect(asset!.refCount).toBe(1)
+    })
+
+    it('updateRecipe 保留已有图 → asset refCount 不变', async () => {
+      await repo.putClassification(makeClassification())
+      const coverDraft = makeCoverDraft()
+      const { recipe, version } = await createRecipe(repo, fullFormData({ coverImages: [coverDraft] }))
+      const assetId = version.coverImageRefs[0].assetId
+
+      // 编辑：保留已有图（existing）
+      const existingDraft: DraftImage = {
+        id: assetId,
+        existing: { assetId, caption: null },
+        previewUrl: 'blob:existing',
+      }
+      await updateRecipe(repo, recipe.id, fullFormData({ coverImages: [existingDraft] }))
+
+      // asset 仍在，refCount 仍为 1
+      const asset = await repo.getAsset(assetId)
+      expect(asset).toBeDefined()
+      expect(asset!.refCount).toBe(1)
     })
   })
 })

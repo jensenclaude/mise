@@ -24,6 +24,34 @@ export class InMemoryRepository implements Repository {
   private collections = new Map<string, Collection>()
   private assets = new Map<string, BinaryAsset>()
 
+  /** 收集一个版本引用的全部 assetId（封面 + 各步骤图）。 */
+  private collectVersionAssetIds(v: RecipeVersion): string[] {
+    const ids = [...v.coverImageRefs.map((r) => r.assetId)]
+    for (const step of v.steps) {
+      ids.push(...step.imageRefs.map((r) => r.assetId))
+    }
+    return ids
+  }
+
+  /** 收集一条制作记录引用的全部 assetId。 */
+  private collectAttemptAssetIds(a: CookingAttempt): string[] {
+    return a.imageRefs.map((r) => r.assetId)
+  }
+
+  /** 递减一批 assetId 的 refCount，归零则物理删除。 */
+  private decrementAssets(assetIds: string[]): void {
+    for (const id of assetIds) {
+      const asset = this.assets.get(id)
+      if (!asset) continue
+      asset.refCount -= 1
+      if (asset.refCount <= 0) {
+        this.assets.delete(id)
+      } else {
+        this.assets.set(id, asset)
+      }
+    }
+  }
+
   // ── Recipe ──
 
   async getRecipe(id: string): Promise<Recipe | undefined> {
@@ -40,14 +68,16 @@ export class InMemoryRepository implements Repository {
 
   async deleteRecipe(id: string): Promise<void> {
     this.recipes.delete(id)
-    // 级联删除版本与制作记录
+    // 级联删除版本与制作记录，递减图片引用计数
     for (const [vid, v] of this.versions) {
       if (v.recipeId === id) {
+        this.decrementAssets(this.collectVersionAssetIds(v))
         this.versions.delete(vid)
       }
     }
     for (const [aid, a] of this.attempts) {
       if (a.recipeId === id) {
+        this.decrementAssets(this.collectAttemptAssetIds(a))
         this.attempts.delete(aid)
       }
     }
@@ -70,6 +100,10 @@ export class InMemoryRepository implements Repository {
   }
 
   async deleteVersion(id: string): Promise<void> {
+    const v = this.versions.get(id)
+    if (v) {
+      this.decrementAssets(this.collectVersionAssetIds(v))
+    }
     this.versions.delete(id)
   }
 
@@ -90,6 +124,10 @@ export class InMemoryRepository implements Repository {
   }
 
   async deleteAttempt(id: string): Promise<void> {
+    const a = this.attempts.get(id)
+    if (a) {
+      this.decrementAssets(this.collectAttemptAssetIds(a))
+    }
     this.attempts.delete(id)
   }
 
@@ -151,6 +189,15 @@ export class InMemoryRepository implements Repository {
 
   async deleteAsset(id: string): Promise<void> {
     this.assets.delete(id)
+  }
+
+  async applyImageChanges(newAssets: BinaryAsset[], removedAssetIds: string[]): Promise<void> {
+    // 新增 asset（调用方已设好 refCount）
+    for (const a of newAssets) {
+      this.assets.set(a.id, structuredClone(a))
+    }
+    // 递减被移除引用的 asset，归零物理删
+    this.decrementAssets(removedAssetIds)
   }
 
   // ── 搜索 ──

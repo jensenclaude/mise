@@ -2,7 +2,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { seedDefaults, type Recipe, type RecipeVersion, type Classification, type CookingAttempt } from './db'
 import { DexieRepository } from './domain/dexie-repository'
-import { createRecipe, updateRecipe, type RecipeFormData } from './domain/recipe-service'
+import { createRecipe, updateRecipe, type RecipeFormData, type DraftImage } from './domain/recipe-service'
 import { recordAttempt, updateAttemptNarrative, listAttempts } from './domain/cooking-attempt-service'
 import {
   listTrash,
@@ -88,6 +88,18 @@ const editInitialData = computed<RecipeFormData | null>(() => {
     cookingTime: v.cookingTime,
     difficulty: v.difficulty,
     note: v.note,
+    coverImages: v.coverImageRefs.map((ref) => ({
+      id: ref.assetId,
+      existing: ref,
+      previewUrl: '',
+    })) as DraftImage[],
+    stepImages: v.steps.map((s) =>
+      s.imageRefs.map((ref) => ({
+        id: ref.assetId,
+        existing: ref,
+        previewUrl: '',
+      })) as DraftImage[],
+    ),
   }
 })
 
@@ -166,9 +178,9 @@ async function handleCreate(data: RecipeFormData) {
   await loadAttempts(recipe.id)
 }
 
-// ── 编辑自动保存 ─────────────────────────────────────────
+// ── 编辑手动保存 ─────────────────────────────────────────
 
-async function handleEditChange(data: RecipeFormData) {
+async function handleEditSubmit(data: RecipeFormData) {
   if (!selectedRecipeId.value) return
   await updateRecipe(repo, selectedRecipeId.value, data)
   // 刷新当前选中菜谱的版本数据
@@ -222,16 +234,16 @@ async function handlePermanentlyDeleteClassification(classificationId: string) {
 
 // ── 记一次制作 ─────────────────────────────────────────────
 
-async function handleRecordAttempt(date: string, narrative: string | null) {
+async function handleRecordAttempt(date: string, narrative: string | null, images: DraftImage[]) {
   if (!selectedRecipeId.value) return
-  await recordAttempt(repo, selectedRecipeId.value, { date, narrative })
+  await recordAttempt(repo, selectedRecipeId.value, { date, narrative, images })
   await loadAttempts(selectedRecipeId.value)
 }
 
 // ── 后补/修改制作记录叙述 ───────────────────────────────
 
-async function handleUpdateAttemptNarrative(attemptId: string, narrative: string | null) {
-  await updateAttemptNarrative(repo, attemptId, narrative)
+async function handleUpdateAttemptNarrative(attemptId: string, narrative: string | null, images?: DraftImage[]) {
+  await updateAttemptNarrative(repo, attemptId, narrative, images)
   if (selectedRecipeId.value) {
     await loadAttempts(selectedRecipeId.value)
   }
@@ -314,6 +326,7 @@ async function handleImportFile(event: Event) {
     <RecipeForm
       v-else-if="view === 'create'"
       mode="create"
+      :repo="repo"
       :classifications="classifications"
       :existing-tags="existingTags"
       @submit="handleCreate"
@@ -323,6 +336,7 @@ async function handleImportFile(event: Event) {
     <!-- 详情视图 -->
     <RecipeDetail
       v-else-if="view === 'detail' && selectedRecipe && selectedVersion"
+      :repo="repo"
       :recipe="selectedRecipe"
       :version="selectedVersion"
       :classification="selectedClassification"
@@ -338,10 +352,11 @@ async function handleImportFile(event: Event) {
     <RecipeForm
       v-else-if="view === 'edit' && editInitialData"
       mode="edit"
+      :repo="repo"
       :initial-data="editInitialData"
       :classifications="classifications"
       :existing-tags="existingTags"
-      @change="handleEditChange"
+      @submit="handleEditSubmit"
       @back="showList"
     />
 

@@ -1,19 +1,22 @@
 <script setup lang="ts">
-import { ref, watch, computed, onUnmounted } from 'vue'
+import { ref, watch, computed, onMounted, onBeforeUnmount } from 'vue'
 import type { Ingredient, Step, Classification } from '../db'
-import type { RecipeFormData, Difficulty } from '../domain/recipe-service'
+import type { RecipeFormData, Difficulty, DraftImage } from '../domain/recipe-service'
 import { DIFFICULTY_LABELS } from '../domain/recipe-service'
+import type { Repository } from '../domain/repository'
+import { getImageUrl } from '../image-cache'
+import ImageInput from './ImageInput.vue'
 
 const props = defineProps<{
   mode: 'create' | 'edit'
   initialData?: RecipeFormData
   classifications: Classification[]
   existingTags: string[]
+  repo: Repository
 }>()
 
 const emit = defineEmits<{
   submit: [data: RecipeFormData]
-  change: [data: RecipeFormData]
   back: []
 }>()
 
@@ -36,10 +39,44 @@ function emptyForm(): RecipeFormData {
     cookingTime: null,
     difficulty: null,
     note: null,
+    coverImages: [],
+    stepImages: [],
   }
 }
 
 const form = ref<RecipeFormData>(props.initialData ? { ...props.initialData } : emptyForm())
+
+// ── 图片草稿状态 ─────────────────────────────────────────
+
+const coverImages = ref<DraftImage[]>(props.initialData?.coverImages ?? [])
+const stepImages = ref<DraftImage[][]>(
+  props.initialData
+    ? props.initialData.stepImages
+    : [],
+)
+
+// 编辑模式：从 initialData 初始化已有图片的 previewUrl
+// （此时 existing 图片需要通过 getImageUrl 拿到预览 URL）
+onMounted(async () => {
+  if (props.mode === 'edit' && props.initialData) {
+    // 封面图预览
+    for (const img of coverImages.value) {
+      if (img.existing && !img.newBlob) {
+        const url = await getImageUrl(props.repo, img.existing.assetId)
+        if (url) img.previewUrl = url
+      }
+    }
+    // 步骤图预览
+    for (const stepImgs of stepImages.value) {
+      for (const img of stepImgs) {
+        if (img.existing && !img.newBlob) {
+          const url = await getImageUrl(props.repo, img.existing.assetId)
+          if (url) img.previewUrl = url
+        }
+      }
+    }
+  }
+})
 
 // ── 食材行操作 ───────────────────────────────────────────
 
@@ -55,10 +92,12 @@ function removeIngredient(index: number) {
 
 function addStep() {
   form.value.steps.push({ order: form.value.steps.length + 1, description: '', duration: null, imageRefs: [] })
+  stepImages.value.push([])
 }
 
 function removeStep(index: number) {
   form.value.steps.splice(index, 1)
+  stepImages.value.splice(index, 1)
   // 重新编号
   form.value.steps.forEach((s, i) => (s.order = i + 1))
 }
@@ -106,50 +145,64 @@ function onTagInputBlur() {
   }, 200)
 }
 
-// ── 提交 ─────────────────────────────────────────────────
+// ── dirty 状态 ───────────────────────────────────────────
 
-/** 将空串归一化为 null，保持与 RecipeVersion 类型声明一致。
- *  同时深拷贝剥掉 Vue reactive Proxy——表单值里的 ingredients/steps 是
- *  响应式对象，直接传给 IndexedDB 会触发 DataCloneError（Proxy 不可克隆）。 */
-function normalizeFormData(data: RecipeFormData): RecipeFormData {
-  return {
-    ...data,
-    description: data.description === '' ? null : data.description,
-    note: data.note === '' ? null : data.note,
-    // v-model.number 清空后产出 ''，运行时类型与声明不符，用 typeof 守卫归一化
-    cookingTime: typeof data.cookingTime === 'number' ? data.cookingTime : null,
-  }
-}
+const dirty = ref(false)
 
-/** 深拷贝表单数据为纯对象，剥掉 Vue 响应式 Proxy，使其可被 IndexedDB 克隆。 */
-function toPlainData(data: RecipeFormData): RecipeFormData {
-  return JSON.parse(JSON.stringify(normalizeFormData(data)))
-}
-
-function handleSubmit() {
-  if (!form.value.title.trim()) return
-  emit('submit', toPlainData({ ...form.value }))
-}
-
-// ── 自动保存（编辑模式，防抖 500ms）─────────────────────
-
-let debounceTimer: ReturnType<typeof setTimeout> | null = null
-
+// 深度 watch 表单 + 图片草稿，任何改动置 dirty
 watch(
-  form,
+  [form, coverImages, stepImages],
   () => {
-    if (props.mode !== 'edit') return
-    if (debounceTimer) clearTimeout(debounceTimer)
-    debounceTimer = setTimeout(() => {
-      emit('change', toPlainData({ ...form.value }))
-    }, 500)
+    dirty.value = true
   },
   { deep: true },
 )
 
-onUnmounted(() => {
-  if (debounceTimer) clearTimeout(debounceTimer)
+// ── beforeunload 拦截 ───────────────────────────────────
+
+function beforeUnloadHandler(e: BeforeUnloadEvent) {
+  if (dirty.value) {
+    e.preventDefault()
+    e.returnValue = ''
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('beforeunload', beforeUnloadHandler)
 })
+
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', beforeUnloadHandler)
+})
+
+// ── 提交 ─────────────────────────────────────────────────
+
+/** 将空串归一化为 null，保持与 RecipeVersion 类型声明一致。
+ *  同时深拷贝剥掉 Vue reactive Proxy——表单值里的 ingredients/steps 是
+ *  响应式对象，直接传给 IndexedDB 会触发 DataCloneError（Proxy 不可克隆）。
+ *  含 Blob 的字段不能用 JSON 序列化，用 structuredClone 保留 Blob。 */
+function toPlainData(data: RecipeFormData): RecipeFormData {
+  const normalized: RecipeFormData = {
+    ...data,
+    description: data.description === '' ? null : data.description,
+    note: data.note === '' ? null : data.note,
+    cookingTime: typeof data.cookingTime === 'number' ? data.cookingTime : null,
+    coverImages: data.coverImages.map((d) => ({ ...d })),
+    stepImages: data.stepImages.map((arr) => arr.map((d) => ({ ...d }))),
+  }
+  return structuredClone(normalized)
+}
+
+function handleSubmit() {
+  if (!form.value.title.trim()) return
+  const data = toPlainData({
+    ...form.value,
+    coverImages: coverImages.value,
+    stepImages: stepImages.value,
+  })
+  emit('submit', data)
+  dirty.value = false
+}
 </script>
 
 <template>
@@ -157,6 +210,7 @@ onUnmounted(() => {
     <div class="form-header">
       <button class="btn-back" @click="emit('back')">← 返回</button>
       <h2>{{ mode === 'create' ? '新建菜谱' : '编辑菜谱' }}</h2>
+      <span v-if="mode === 'edit' && dirty" class="dirty-indicator">未保存</span>
     </div>
 
     <!-- 菜名 -->
@@ -190,6 +244,11 @@ onUnmounted(() => {
       </select>
     </div>
 
+    <!-- 封面图 -->
+    <div class="field">
+      <ImageInput v-model="coverImages" kind="cover" label="封面图" />
+    </div>
+
     <!-- 食材 -->
     <div class="field">
       <label class="field-label">食材</label>
@@ -210,15 +269,18 @@ onUnmounted(() => {
     <div class="field">
       <label class="field-label">步骤</label>
       <div v-if="form.steps.length === 0" class="empty-hint">还没有步骤</div>
-      <div v-for="(step, i) in form.steps" :key="i" class="step-row">
-        <span class="step-order">{{ i + 1 }}.</span>
-        <textarea
-          v-model="step.description"
-          placeholder="步骤描述"
-          class="step-description"
-          rows="2"
-        ></textarea>
-        <button class="btn-remove" @click="removeStep(i)">✕</button>
+      <div v-for="(step, i) in form.steps" :key="i" class="step-block">
+        <div class="step-row">
+          <span class="step-order">{{ i + 1 }}.</span>
+          <textarea
+            v-model="step.description"
+            placeholder="步骤描述"
+            class="step-description"
+            rows="2"
+          ></textarea>
+          <button class="btn-remove" @click="removeStep(i)">✕</button>
+        </div>
+        <ImageInput v-model="stepImages[i]" kind="step" label="步骤图" />
       </div>
       <button class="btn-add" @click="addStep">+ 添加步骤</button>
     </div>
@@ -282,10 +344,9 @@ onUnmounted(() => {
 
     <!-- 操作按钮 -->
     <div class="form-actions">
-      <button v-if="mode === 'create'" class="btn-primary" :disabled="!form.title.trim()" @click="handleSubmit">
-        创建
+      <button class="btn-primary" :disabled="!form.title.trim()" @click="handleSubmit">
+        {{ mode === 'create' ? '创建' : '保存' }}
       </button>
-      <span v-else class="auto-save-hint">编辑自动保存</span>
     </div>
   </div>
 </template>
@@ -307,6 +368,16 @@ onUnmounted(() => {
 .form-header h2 {
   margin: 0;
   font-size: 20px;
+}
+
+.dirty-indicator {
+  margin-left: auto;
+  font-size: 13px;
+  color: #e65100;
+  background: #fff3e0;
+  padding: 2px 10px;
+  border-radius: 12px;
+  white-space: nowrap;
 }
 
 .btn-back {
@@ -393,11 +464,21 @@ onUnmounted(() => {
   font-size: 14px;
 }
 
+.step-block {
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #f5f5f5;
+}
+
+.step-block:last-child {
+  border-bottom: none;
+}
+
 .step-row {
   display: flex;
   gap: 8px;
   align-items: flex-start;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 
 .step-order {
@@ -523,10 +604,5 @@ onUnmounted(() => {
 .btn-primary:disabled {
   background: #bbb;
   cursor: not-allowed;
-}
-
-.auto-save-hint {
-  color: #888;
-  font-size: 14px;
 }
 </style>

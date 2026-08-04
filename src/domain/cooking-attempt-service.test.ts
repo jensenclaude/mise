@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { InMemoryRepository } from './in-memory-repository'
-import { createRecipe } from './recipe-service'
+import { createRecipe, type DraftImage } from './recipe-service'
 import {
   recordAttempt,
   updateAttemptNarrative,
@@ -242,6 +242,107 @@ describe('CookingAttemptService', () => {
       const attempts = await listAttempts(repo, recipeId)
       expect(attempts[0].narrative).toBe('晚')
       expect(attempts[1].narrative).toBe('早')
+    })
+  })
+
+  // ── 切片 6：成品照图片管线 ──
+  describe('成品照', () => {
+    function makeAttemptDraft(): DraftImage {
+      return {
+        id: crypto.randomUUID(),
+        newBlob: new Blob(['attempt-webp'], { type: 'image/webp' }),
+        previewUrl: 'blob:attempt',
+      }
+    }
+
+    it('recordAttempt 带成品照 → attempt.imageRefs 正确 + asset refCount=1', async () => {
+      const draft = makeAttemptDraft()
+      const attempt = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: '不错',
+        images: [draft],
+      })
+
+      expect(attempt.imageRefs).toHaveLength(1)
+      const ref = attempt.imageRefs[0]
+      expect(ref.caption).toBeNull()
+
+      const asset = await repo.getAsset(ref.assetId)
+      expect(asset).toBeDefined()
+      expect(asset!.refCount).toBe(1)
+    })
+
+    it('recordAttempt 不带图片 → imageRefs 为空', async () => {
+      const attempt = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: null,
+      })
+
+      expect(attempt.imageRefs).toHaveLength(0)
+    })
+
+    it('updateAttemptNarrative 补图 → 新 asset 存入', async () => {
+      const attempt = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: null,
+      })
+      expect(attempt.imageRefs).toHaveLength(0)
+
+      const draft = makeAttemptDraft()
+      await updateAttemptNarrative(repo, attempt.id, '补图', [draft])
+
+      const got = await repo.getAttempt(attempt.id)
+      expect(got!.imageRefs).toHaveLength(1)
+      expect(got!.narrative).toBe('补图')
+
+      const asset = await repo.getAsset(got!.imageRefs[0].assetId)
+      expect(asset).toBeDefined()
+      expect(asset!.refCount).toBe(1)
+    })
+
+    it('updateAttemptNarrative 删图 → asset refCount 归零删除', async () => {
+      const draft = makeAttemptDraft()
+      const attempt = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: null,
+        images: [draft],
+      })
+      const assetId = attempt.imageRefs[0].assetId
+
+      // 删图：传入空 images 数组
+      await updateAttemptNarrative(repo, attempt.id, '删图', [])
+
+      const got = await repo.getAttempt(attempt.id)
+      expect(got!.imageRefs).toHaveLength(0)
+
+      const asset = await repo.getAsset(assetId)
+      expect(asset).toBeUndefined()
+    })
+
+    it('updateAttemptNarrative 保留已有图 → asset refCount 不变', async () => {
+      const draft = makeAttemptDraft()
+      const attempt = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: null,
+        images: [draft],
+      })
+      const assetId = attempt.imageRefs[0].assetId
+
+      // 保留已有图，只改叙述
+      const existingDraft: DraftImage = {
+        id: assetId,
+        existing: { assetId, caption: null },
+        previewUrl: 'blob:existing',
+      }
+      await updateAttemptNarrative(repo, attempt.id, '改叙述', [existingDraft])
+
+      const got = await repo.getAttempt(attempt.id)
+      expect(got!.imageRefs).toHaveLength(1)
+      expect(got!.narrative).toBe('改叙述')
+
+      const asset = await repo.getAsset(assetId)
+      expect(asset).toBeDefined()
+      expect(asset!.refCount).toBe(1)
     })
   })
 })

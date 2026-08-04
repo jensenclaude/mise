@@ -6,6 +6,34 @@ import type { Repository, BackupSnapshot, TrashItem } from './repository'
  * 领域规则逻辑与 InMemoryRepository 保持一致，仅存储层不同。
  */
 export class DexieRepository implements Repository {
+  /** 收集一个版本引用的全部 assetId（封面 + 各步骤图）。 */
+  private collectVersionAssetIds(v: RecipeVersion): string[] {
+    const ids = [...v.coverImageRefs.map((r) => r.assetId)]
+    for (const step of v.steps) {
+      ids.push(...step.imageRefs.map((r) => r.assetId))
+    }
+    return ids
+  }
+
+  /** 收集一条制作记录引用的全部 assetId。 */
+  private collectAttemptAssetIds(a: CookingAttempt): string[] {
+    return a.imageRefs.map((r) => r.assetId)
+  }
+
+  /** 递减一批 assetId 的 refCount，归零则物理删除。 */
+  private async decrementAssets(assetIds: string[]): Promise<void> {
+    for (const id of assetIds) {
+      const asset = await db.assets.get(id)
+      if (!asset) continue
+      const newCount = asset.refCount - 1
+      if (newCount <= 0) {
+        await db.assets.delete(id)
+      } else {
+        await db.assets.put({ ...asset, refCount: newCount })
+      }
+    }
+  }
+
   // ── Recipe ──
 
   async getRecipe(id: string): Promise<Recipe | undefined> {
@@ -21,8 +49,15 @@ export class DexieRepository implements Repository {
   }
 
   async deleteRecipe(id: string): Promise<void> {
-    await db.recipes.delete(id)
+    // 先收集要删的版本与制作记录的图片引用，递减 refCount
+    const versions = await db.versions.where('recipeId').equals(id).toArray()
+    const attempts = await db.attempts.where('recipeId').equals(id).toArray()
+    const assetIds: string[] = []
+    for (const v of versions) assetIds.push(...this.collectVersionAssetIds(v))
+    for (const a of attempts) assetIds.push(...this.collectAttemptAssetIds(a))
+    await this.decrementAssets(assetIds)
     // 级联删除版本与制作记录
+    await db.recipes.delete(id)
     await db.versions.where('recipeId').equals(id).delete()
     await db.attempts.where('recipeId').equals(id).delete()
   }
@@ -44,6 +79,10 @@ export class DexieRepository implements Repository {
   }
 
   async deleteVersion(id: string): Promise<void> {
+    const v = await db.versions.get(id)
+    if (v) {
+      await this.decrementAssets(this.collectVersionAssetIds(v))
+    }
     await db.versions.delete(id)
   }
 
@@ -64,6 +103,10 @@ export class DexieRepository implements Repository {
   }
 
   async deleteAttempt(id: string): Promise<void> {
+    const a = await db.attempts.get(id)
+    if (a) {
+      await this.decrementAssets(this.collectAttemptAssetIds(a))
+    }
     await db.attempts.delete(id)
   }
 
@@ -125,6 +168,15 @@ export class DexieRepository implements Repository {
 
   async deleteAsset(id: string): Promise<void> {
     await db.assets.delete(id)
+  }
+
+  async applyImageChanges(newAssets: BinaryAsset[], removedAssetIds: string[]): Promise<void> {
+    await db.transaction('rw', db.assets, async () => {
+      for (const a of newAssets) {
+        await db.assets.put(a)
+      }
+      await this.decrementAssets(removedAssetIds)
+    })
   }
 
   // ── 搜索 ──

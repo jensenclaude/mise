@@ -77,6 +77,7 @@ export function makeAsset(overrides: Partial<BinaryAsset> = {}): BinaryAsset {
     id: 'asset-1',
     blob: new Blob(['fake-image-data'], { type: 'image/webp' }),
     createdAt: '2026-01-01T00:00:00.000Z',
+    refCount: 1,
     ...overrides,
   }
 }
@@ -99,6 +100,8 @@ export function fullFormData(overrides: Partial<RecipeFormData> = {}): RecipeFor
     cookingTime: 15,
     difficulty: 'easy',
     note: '注意火候，不要炒老',
+    coverImages: [],
+    stepImages: [],
     ...overrides,
   }
 }

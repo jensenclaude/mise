@@ -1,4 +1,4 @@
-import type { Recipe, RecipeVersion, Ingredient, Step } from '../db'
+import type { Recipe, RecipeVersion, Ingredient, Step, ImageReference, BinaryAsset } from '../db'
 import type { Repository } from './repository'
 import { generateId } from './utils'
 
@@ -15,8 +15,23 @@ export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
 }
 
 /**
+ * 草稿图片——编辑期持有，保存时统一提交。
+ * 定义在领域层以避免 UI 组件循环依赖（ImageInput.vue import 此类型）。
+ * - newBlob: 用户新选的图（已压缩 webp），待存为 BinaryAsset
+ * - existing: 已有的 ImageReference（编辑时从版本/attempt 带来）
+ * 删除的图不在此处，由领域服务对比 initialData 与当前表单算出。
+ */
+export interface DraftImage {
+  id: string // 临时 id（新建用 crypto.randomUUID，已有用 assetId）
+  newBlob?: Blob // 新选的图才有
+  existing?: ImageReference // 已有的引用
+  previewUrl: string
+}
+
+/**
  * 菜谱表单数据——UI 与领域服务之间的契约。
  * 包含 Recipe 级字段（classificationId）与 RecipeVersion 级字段（其余）。
+ * coverImages / stepImages 为图片草稿，保存时统一提交为 BinaryAsset + ImageReference。
  */
 export interface RecipeFormData {
   title: string
@@ -28,6 +43,8 @@ export interface RecipeFormData {
   cookingTime: number | null // 分钟
   difficulty: Difficulty | null
   note: string | null
+  coverImages: DraftImage[]
+  stepImages: DraftImage[][] // 与 steps 数组对齐
 }
 
 /** 创建菜谱后的返回值——调用方拿到 Recipe 与隐式 RecipeVersion。 */
@@ -61,6 +78,51 @@ export async function createRecipe(
   const versionId = generateId()
   const timestamp = now()
 
+  // ── 处理图片草稿：新建 asset + 生成 ImageReference ──
+  const coverImageRefs: ImageReference[] = []
+  const newAssets: BinaryAsset[] = []
+
+  for (const draft of data.coverImages ?? []) {
+    if (draft.newBlob) {
+      const assetId = generateId()
+      newAssets.push({
+        id: assetId,
+        blob: draft.newBlob,
+        createdAt: timestamp,
+        refCount: 1,
+      })
+      coverImageRefs.push({ assetId, caption: null })
+    } else if (draft.existing) {
+      coverImageRefs.push(draft.existing)
+    }
+  }
+
+  // 步骤图：与 steps 数组对齐
+  const stepsWithImages: Step[] = data.steps.map((step, i) => {
+    const drafts = data.stepImages?.[i] ?? []
+    const imageRefs: ImageReference[] = []
+    for (const draft of drafts) {
+      if (draft.newBlob) {
+        const assetId = generateId()
+        newAssets.push({
+          id: assetId,
+          blob: draft.newBlob,
+          createdAt: timestamp,
+          refCount: 1,
+        })
+        imageRefs.push({ assetId, caption: null })
+      } else if (draft.existing) {
+        imageRefs.push(draft.existing)
+      }
+    }
+    return { ...step, imageRefs }
+  })
+
+  // 一次性写入所有新 asset
+  if (newAssets.length > 0) {
+    await repo.applyImageChanges(newAssets, [])
+  }
+
   const version: RecipeVersion = {
     id: versionId,
     recipeId,
@@ -68,9 +130,9 @@ export async function createRecipe(
     title: data.title,
     description: data.description,
     ingredients: data.ingredients,
-    steps: data.steps,
+    steps: stepsWithImages,
     tags: data.tags,
-    coverImageRefs: [],
+    coverImageRefs,
     cookingTime: data.cookingTime,
     difficulty: data.difficulty,
     note: data.note,
@@ -118,17 +180,76 @@ export async function updateRecipe(
     throw new Error(`版本不存在: ${recipe.currentVersionId}`)
   }
 
+  const timestamp = now()
+
+  // ── 对比 initialData（version）与当前表单，算出图片增删 ──
+  const newAssets: BinaryAsset[] = []
+  const removedAssetIds: string[] = []
+
+  // 收集原有 assetId 集合（封面 + 各步骤图）
+  const oldAssetIds = new Set<string>()
+  for (const ref of version.coverImageRefs) oldAssetIds.add(ref.assetId)
+  for (const step of version.steps) {
+    for (const ref of step.imageRefs) oldAssetIds.add(ref.assetId)
+  }
+
+  // 收集当前表单保留的 existing assetId 集合
+  const retainedAssetIds = new Set<string>()
+
+  // 封面图
+  const coverImageRefs: ImageReference[] = []
+  for (const draft of data.coverImages ?? []) {
+    if (draft.newBlob) {
+      const assetId = generateId()
+      newAssets.push({ id: assetId, blob: draft.newBlob, createdAt: timestamp, refCount: 1 })
+      coverImageRefs.push({ assetId, caption: null })
+    } else if (draft.existing) {
+      coverImageRefs.push(draft.existing)
+      retainedAssetIds.add(draft.existing.assetId)
+    }
+  }
+
+  // 步骤图：与 steps 数组对齐
+  const stepsWithImages: Step[] = data.steps.map((step, i) => {
+    const drafts = data.stepImages?.[i] ?? []
+    const imageRefs: ImageReference[] = []
+    for (const draft of drafts) {
+      if (draft.newBlob) {
+        const assetId = generateId()
+        newAssets.push({ id: assetId, blob: draft.newBlob, createdAt: timestamp, refCount: 1 })
+        imageRefs.push({ assetId, caption: null })
+      } else if (draft.existing) {
+        imageRefs.push(draft.existing)
+        retainedAssetIds.add(draft.existing.assetId)
+      }
+    }
+    return { ...step, imageRefs }
+  })
+
+  // 被删除的 assetId = 原有 - 保留
+  for (const oldId of oldAssetIds) {
+    if (!retainedAssetIds.has(oldId)) {
+      removedAssetIds.push(oldId)
+    }
+  }
+
+  // 一次性提交图片变更
+  if (newAssets.length > 0 || removedAssetIds.length > 0) {
+    await repo.applyImageChanges(newAssets, removedAssetIds)
+  }
+
   const updatedVersion: RecipeVersion = {
     ...version,
     title: data.title,
     description: data.description,
     ingredients: data.ingredients,
-    steps: data.steps,
+    steps: stepsWithImages,
     tags: data.tags,
+    coverImageRefs,
     cookingTime: data.cookingTime,
     difficulty: data.difficulty,
     note: data.note,
-    updatedAt: now(),
+    updatedAt: timestamp,
   }
 
   const updatedRecipe: Recipe = {

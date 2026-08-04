@@ -69,6 +69,7 @@ export interface BinaryAsset {
   id: string
   blob: Blob
   createdAt: string
+  refCount: number // 引用计数，归零则物理删除
 }
 
 /** Classification：可嵌套的分类树节点，一道菜住且仅住一个。 */

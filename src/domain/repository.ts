@@ -91,10 +91,19 @@ export interface Repository {
   // ── BinaryAsset ──
   /** 按 id 取单个二进制资源。 */
   getAsset(id: string): Promise<BinaryAsset | undefined>
-  /** 新增或覆盖一个二进制资源。 */
+  /** 新增或覆盖一个二进制资源（含 refCount）。 */
   putAsset(a: BinaryAsset): Promise<void>
   /** 删除一个二进制资源。 */
   deleteAsset(id: string): Promise<void>
+  /**
+   * 统一提交图片引用变更——手动保存时调用。
+   * 新增的 asset 连同其 ImageReference 写入（refCount 初始化为引用次数）；
+   * 被移除引用的 assetId 递减 refCount，归零则物理删除。
+   * 全部在同一个事务内。
+   * @param newAssets 要新增的 BinaryAsset（blob 已压缩好）
+   * @param removedAssetIds 不再被引用的 asset id（refCount 递减）
+   */
+  applyImageChanges(newAssets: BinaryAsset[], removedAssetIds: string[]): Promise<void>
 
   // ── 搜索（不含回收站）──
   /** 按菜名搜索（大小写/空白容错）。 */

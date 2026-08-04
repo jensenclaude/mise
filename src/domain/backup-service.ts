@@ -17,6 +17,7 @@ export interface SerializableBinaryAsset {
   dataBase64: string // Blob 转 base64
   type: string // MIME type（来自 Blob.type）
   createdAt: string
+  refCount: number
 }
 
 /** 备份文件——全库快照的可移植 JSON 格式。 */
@@ -47,6 +48,7 @@ export async function createBackup(repo: Repository): Promise<BackupFile> {
       dataBase64,
       type,
       createdAt: a.createdAt,
+      refCount: a.refCount,
     })
   }
   return {
@@ -190,7 +192,8 @@ function isValidSerializableAsset(item: unknown): item is SerializableBinaryAsse
     isString(item.id) &&
     isString(item.dataBase64) &&
     isString(item.type) &&
-    isString(item.createdAt)
+    isString(item.createdAt) &&
+    typeof item.refCount === 'number'
   )
 }
 
@@ -281,6 +284,7 @@ export async function restoreBackup(repo: Repository, backup: BackupFile): Promi
     id: a.id,
     blob: base64ToBlob(a.dataBase64, a.type),
     createdAt: a.createdAt,
+    refCount: a.refCount,
   }))
 
   const snapshot: BackupSnapshot = {
