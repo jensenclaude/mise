@@ -52,7 +52,8 @@ export interface CookingAttempt {
   id: string
   recipeId: string
   versionNumber: number // 引用的 RecipeVersion 版本号，引用本身不动
-  date: string
+  date: string // YYYY-MM-DD，用户选择的制作日期
+  createdAt: string // ISO 时间戳，记录创建时刻，用于同日多次制作的排序
   narrative: string | null
   imageRefs: ImageReference[]
 }
@@ -101,7 +102,7 @@ export class MiSEDatabase extends Dexie {
       // 主键 & 索引： Dexie 语法只列索引键，不列字段
       recipes: 'id, currentVersionId, classificationId, createdAt, deletedAt',
       versions: 'id, recipeId, versionNumber, [recipeId+versionNumber], title, updatedAt',
-      attempts: 'id, recipeId, versionNumber, date',
+      attempts: 'id, recipeId, versionNumber, date, createdAt',
       classifications: 'id, parentId, deletedAt',
       collections: 'id, isDefault',
       assets: 'id, createdAt',

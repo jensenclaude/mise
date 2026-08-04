@@ -218,9 +218,15 @@
         },
 
         "date": {
-          "description": "制作日期（ISO 8601）。",
-          "type": "string",
-          "format": "date-time"
+          "description": "制作日期（YYYY-MM-DD）。",
+          "type": "string"
+        },
+
+        "createdAt": {
+          "description": "创建时刻（ISO 时间戳），用于同日多次制作的排序。",
+          "type": ["string", "null"],
+          "format": "date-time",
+          "default": null
         },
 
         "narrative": {

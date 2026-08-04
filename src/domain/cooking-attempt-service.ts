@@ -37,6 +37,7 @@ export async function recordAttempt(
     recipeId,
     versionNumber: version.versionNumber,
     date: input.date,
+    createdAt: new Date().toISOString(),
     narrative: input.narrative,
     imageRefs: [],
   }
@@ -70,7 +71,8 @@ export async function updateAttemptNarrative(
 }
 
 /**
- * 列出某道菜的全部制作记录，按日期倒序排列。
+ * 列出某道菜的全部制作记录，按制作日期倒序排列；同日多条按创建时刻倒序。
+ * createdAt 作为同日次序键——date 仅精确到日，同日多次制作需靠 createdAt 区分先后。
  * 菜谱被软删时返回空（回收站中的 attempt 不在正常视图中展示）。
  */
 export async function listAttempts(
@@ -78,5 +80,12 @@ export async function listAttempts(
   recipeId: string,
 ): Promise<CookingAttempt[]> {
   const attempts = await repo.getAttemptsByRecipe(recipeId)
-  return attempts.sort((a, b) => b.date.localeCompare(a.date))
+  return attempts.sort((a, b) => {
+    const byDate = b.date.localeCompare(a.date)
+    if (byDate !== 0) return byDate
+    // 同日：按 createdAt 倒序；旧数据无 createdAt 时视为最早
+    const ca = a.createdAt ?? ''
+    const cb = b.createdAt ?? ''
+    return cb.localeCompare(ca)
+  })
 }

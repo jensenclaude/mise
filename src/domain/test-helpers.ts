@@ -54,6 +54,7 @@ export function makeAttempt(overrides: Partial<CookingAttempt> = {}): CookingAtt
     recipeId: 'recipe-1',
     versionNumber: 1,
     date: '2026-01-02T00:00:00.000Z',
+    createdAt: '2026-01-02T00:00:00.000Z',
     narrative: null,
     imageRefs: [],
     ...overrides,
