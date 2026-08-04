@@ -69,11 +69,11 @@ _Avoid_: 难度等级（统一用 difficulty）
 ### 图片
 
 **BinaryAsset**:
-图片的二进制资源本体（经 design_doc §15 的 resize + webp 压缩后存储）。一个 BinaryAsset 可被多个 ImageReference 引用——复制版本时图片引用复用同一份资源，不复制二进制。删除某个引用时不无脑删底层 asset（可能仍有其他引用），需引用计数或 GC。封面推荐 1024px、步骤图 720px。
+图片的二进制资源本体（经 resize + webp 压缩后存储，封面 1024px、步骤图 720px）。持有一个 refCount——新增 ImageReference 指向它时 +1，删除 ImageReference 时 -1，归零则立刻物理删除 asset（不进 TrashBin，asset 是底层资源非用户可见）。核心约束：所有 ImageReference 的增删必须和 refCount 更新在同一个 Dexie 事务内。菜谱软删不断开引用、不动 refCount；只有彻底删除菜谱时才删其 ImageReference 并递减 refCount。
 _Avoid_: 图片文件、blob（统一用 BinaryAsset）
 
 **ImageReference**:
-对一张图片的引用，指向一个 BinaryAsset，本身不存二进制。与 BinaryAsset 的关系是多对一（多个引用可共享一个 asset）。RecipeVersion 的封面、每个 Step 的配图、CookingAttempt 的成品照各自是 ImageReference 集合（数组，可多张），不限于单张。
+对一张图片的引用，指向一个 BinaryAsset（多对一），本身不存二进制。不做内容哈希去重——去重只发生在显式引用复用场景（版本复制时抄 assetId）。RecipeVersion 的封面、每个 Step 的配图、CookingAttempt 的成品照各自是 ImageReference 集合（数组，可多张），不限于单张。
 _Avoid_: 图片、image（指代引用时统一用 ImageReference）
 
 ### 导出与分享
@@ -95,3 +95,9 @@ _Avoid_: 同步、镜像（统一用 Backup，且明确非同步语义）
 
 **recentlyEditedSlot**:
 一个单值槽，存当前最近在编辑的 RecipeId（不是 RecipeVersionId）。谁在编辑就替换这个槽——用户编辑某道菜时，槽指向该菜。打开 app 的"最近修改"入口即跳到槽指向的菜。需求 §7 的"最近新增"已去除，只保留这个最近修改槽。
+
+### 编辑与保存
+
+**ManualSave**:
+编辑菜谱/制作记录时，所有字段（文本与图片引用）均为草稿状态，点保存才统一提交到 Repository。不走自动保存——图片引用增删是不可逆操作（删引用 → refCount 递减 → 归零物理删 asset），手动保存让全部引用变更在一个事务内提交，refCount 一致性风险最低。保护：`beforeunload` 拦截带草稿离开 + 表单"未保存"指示器。覆盖原 MVP 的自动保存决定（见 ADR-0006）。
+_Avoid_: 自动保存、autosave（本项目已弃用此语义）
