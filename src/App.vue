@@ -19,8 +19,17 @@ import RecipeList, { type RecipeListItem } from './components/RecipeList.vue'
 import RecipeForm from './components/RecipeForm.vue'
 import RecipeDetail from './components/RecipeDetail.vue'
 import TrashBin from './components/TrashBin.vue'
+import ImagePreview from './components/ImagePreview.vue'
 
 const repo = new DexieRepository()
+
+// ── 图片预览 ─────────────────────────────────────────────
+
+const imagePreview = ref<InstanceType<typeof ImagePreview> | null>(null)
+
+function openImagePreview(url: string) {
+  imagePreview.value?.open(url)
+}
 
 // ── 视图状态 ─────────────────────────────────────────────
 
@@ -357,6 +366,7 @@ async function handleImportFile(event: Event) {
       :existing-tags="existingTags"
       @submit="handleCreate"
       @back="showList"
+      @preview-image="openImagePreview"
     />
 
     <!-- 详情视图 -->
@@ -373,6 +383,7 @@ async function handleImportFile(event: Event) {
       @record-attempt="handleRecordAttempt"
       @update-attempt-narrative="handleUpdateAttemptNarrative"
       @delete-attempt="handleDeleteAttempt"
+      @preview-image="openImagePreview"
     />
 
     <!-- 编辑视图 -->
@@ -385,6 +396,7 @@ async function handleImportFile(event: Event) {
       :existing-tags="existingTags"
       @submit="handleEditSubmit"
       @cancel="showDetailFromEdit"
+      @preview-image="openImagePreview"
     />
 
     <!-- 回收站视图 -->
@@ -398,6 +410,9 @@ async function handleImportFile(event: Event) {
       @permanently-delete-classification="handlePermanentlyDeleteClassification"
       @back="showList"
     />
+
+    <!-- 图片预览（全局，Teleport 到 body） -->
+    <ImagePreview ref="imagePreview" />
   </main>
 </template>
 

@@ -22,6 +22,7 @@ const emit = defineEmits<{
   recordAttempt: [date: string, narrative: string | null, images: DraftImage[]]
   updateAttemptNarrative: [attemptId: string, narrative: string | null, images?: DraftImage[]]
   deleteAttempt: [attemptId: string]
+  previewImage: [url: string]
 }>()
 
 // ── 记一次制作 ───────────────────────────────────────────
@@ -122,7 +123,9 @@ function confirmDelete(attempt: CookingAttempt) {
         :repo="repo"
         :asset-id="ref.assetId"
         :alt="version.title"
+        previewable
         class="cover-image"
+        @preview="emit('previewImage', $event)"
       />
     </div>
 
@@ -171,7 +174,9 @@ function confirmDelete(attempt: CookingAttempt) {
               :repo="repo"
               :asset-id="ref.assetId"
               :alt="`步骤${i + 1}图`"
+              previewable
               class="step-image"
+              @preview="emit('previewImage', $event)"
             />
           </div>
         </li>
@@ -200,7 +205,7 @@ function confirmDelete(attempt: CookingAttempt) {
           class="attempt-narrative-input"
           rows="2"
         ></textarea>
-        <ImageInput v-model="attemptImages" kind="attempt" label="成品照" />
+        <ImageInput v-model="attemptImages" kind="attempt" label="成品照" @preview="emit('previewImage', $event)" />
         <button class="btn-record" @click="handleRecord">记一次制作</button>
       </div>
 
@@ -247,7 +252,9 @@ function confirmDelete(attempt: CookingAttempt) {
               :repo="repo"
               :asset-id="ref.assetId"
               alt="成品照"
+              previewable
               class="attempt-image"
+              @preview="emit('previewImage', $event)"
             />
           </div>
 
@@ -259,7 +266,7 @@ function confirmDelete(attempt: CookingAttempt) {
               class="attempt-narrative-input"
               rows="2"
             ></textarea>
-            <ImageInput v-model="editingImages" kind="attempt" label="成品照" />
+            <ImageInput v-model="editingImages" kind="attempt" label="成品照" @preview="emit('previewImage', $event)" />
             <button class="btn-save-narrative" @click="saveEdit">保存</button>
           </div>
         </li>

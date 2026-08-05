@@ -9,6 +9,11 @@ const props = defineProps<{
   alt?: string
   width?: string
   height?: string
+  previewable?: boolean
+}>()
+
+const emit = defineEmits<{
+  preview: [url: string]
 }>()
 
 const url = ref<string | null>(null)
@@ -29,6 +34,12 @@ async function load() {
     error.value = true
   }
   loading = false
+}
+
+function onClick() {
+  if (props.previewable && url.value) {
+    emit('preview', url.value)
+  }
 }
 
 function setEl(node: HTMLElement | null) {
@@ -86,8 +97,9 @@ onBeforeUnmount(() => {
   <div
     ref="setEl"
     class="lazy-image"
-    :class="{ 'is-error': error }"
+    :class="{ 'is-error': error, 'is-previewable': previewable }"
     :style="{ width: width ?? '120px', height: height ?? '120px' }"
+    @click="onClick"
   >
     <img v-if="loaded && url" :src="url" :alt="alt ?? ''" />
     <span v-else-if="error" class="placeholder">⚠️</span>
@@ -102,6 +114,9 @@ onBeforeUnmount(() => {
   justify-content: center;
   background: #f5f5f5;
   overflow: hidden;
+}
+.lazy-image.is-previewable {
+  cursor: pointer;
 }
 .lazy-image img {
   width: 100%;

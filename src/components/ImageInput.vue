@@ -13,6 +13,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [DraftImage[]]
   remove: [DraftImage]
+  preview: [url: string]
 }>()
 
 const processing = ref(false)
@@ -50,7 +51,7 @@ function removeImage(img: DraftImage) {
     <div class="label" v-if="label">{{ label }}</div>
     <div class="images">
       <div v-for="img in modelValue" :key="img.id" class="thumb">
-        <img :src="img.previewUrl" />
+        <img :src="img.previewUrl" @click="img.previewUrl && emit('preview', img.previewUrl)" />
         <button type="button" class="remove" @click="removeImage(img)">✕</button>
       </div>
       <button type="button" class="add" :disabled="processing" @click="fileInput?.click()">
@@ -94,6 +95,7 @@ function removeImage(img: DraftImage) {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  cursor: pointer;
 }
 .remove {
   position: absolute;

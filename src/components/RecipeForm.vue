@@ -19,6 +19,7 @@ const emit = defineEmits<{
   submit: [data: RecipeFormData]
   back: []
   cancel: []
+  previewImage: [url: string]
 }>()
 
 // ── 难度枚举 ─────────────────────────────────────────────
@@ -268,7 +269,7 @@ function handleSubmit() {
 
     <!-- 封面图 -->
     <div class="field">
-      <ImageInput v-model="coverImages" kind="cover" label="封面图" />
+      <ImageInput v-model="coverImages" kind="cover" label="封面图" @preview="emit('previewImage', $event)" />
     </div>
 
     <!-- 食材 -->
@@ -302,7 +303,7 @@ function handleSubmit() {
           ></textarea>
           <button class="btn-remove" @click="removeStep(i)">✕</button>
         </div>
-        <ImageInput v-model="stepImages[i]" kind="step" label="步骤图" />
+        <ImageInput v-model="stepImages[i]" kind="step" label="步骤图" @preview="emit('previewImage', $event)" />
       </div>
       <button class="btn-add" @click="addStep">+ 添加步骤</button>
     </div>
