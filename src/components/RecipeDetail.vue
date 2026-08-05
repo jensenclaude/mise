@@ -215,7 +215,7 @@ function saveEdit() {
           </div>
 
           <!-- 编辑态：textarea + 图片编辑 + 保存 -->
-          <div v-else class="attempt-edit-area">
+          <div v-if="editingId === attempt.id" class="attempt-edit-area">
             <textarea
               v-model="editingNarrative"
               placeholder="叙述（可选）"
