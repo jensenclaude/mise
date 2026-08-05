@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import type { Recipe, RecipeVersion, Classification } from '../db'
-import { matchesQuery, compareTitles, type SortOrder } from '../domain/search-service'
+import type { Repository } from '../domain/repository'
+import { compareTitles, type SortOrder } from '../domain/search-service'
+import {
+  countSubtree,
+  createSubClassification,
+  renameClassification,
+} from '../domain/classification-service'
 
 export interface RecipeListItem {
   recipe: Recipe
@@ -11,103 +17,291 @@ export interface RecipeListItem {
 const props = defineProps<{
   items: RecipeListItem[]
   classifications: Classification[]
+  currentClassificationId: string | null
+  repo: Repository
+  searchQuery: string
+  sortOrder: SortOrder
 }>()
 
 const emit = defineEmits<{
   select: [recipeId: string]
-  create: []
+  createRecipe: [defaultClassificationId: string | null]
+  enterClassification: [classificationId: string]
+  navigate: [classificationId: string | null]
+  updateSearchQuery: [value: string]
+  updateSortOrder: [value: SortOrder]
+  classificationsChanged: []
 }>()
 
-const selectedClassification = ref<string | null>(null)
-const searchQuery = ref('')
-const sortOrder = ref<SortOrder>('asc')
+// ── 面包屑路径 ───────────────────────────────────────────
 
-const filteredItems = computed(() => {
-  let result = props.items
-
-  // 按分类筛选
-  if (selectedClassification.value) {
-    result = result.filter(
-      (item) => item.recipe.classificationId === selectedClassification.value,
-    )
+/** 从 classifications 数组同步计算当前分类的完整路径（根→当前）。 */
+const breadcrumb = computed<Classification[]>(() => {
+  if (!props.currentClassificationId) return []
+  const path: Classification[] = []
+  let current = props.classifications.find((c) => c.id === props.currentClassificationId)
+  while (current) {
+    path.unshift(current)
+    current = current.parentId
+      ? props.classifications.find((c) => c.id === current!.parentId)
+      : undefined
   }
+  return path
+})
 
-  // 按搜索词过滤（菜名 + 食材名，子串、忽略大小写/首尾空白）
-  const q = searchQuery.value
-  if (q.trim()) {
-    result = result.filter((item) =>
-      matchesQuery(
-        item.version.title,
-        item.version.ingredients.map((ing) => ing.name),
-        q,
-      ),
-    )
+// ── 列表内容 ─────────────────────────────────────────────
+
+/** 当前分类的直接子分类节点（根目录时为所有根级分类）。 */
+const childClassifications = computed<Classification[]>(() => {
+  if (props.currentClassificationId === null) {
+    return props.classifications.filter((c) => c.parentId === null)
   }
+  return props.classifications.filter((c) => c.parentId === props.currentClassificationId)
+})
 
-  // 按标题自然排序（数字按数值，中文按拼音）
-  return [...result].sort((a, b) =>
-    compareTitles(a.version.title, b.version.title, sortOrder.value),
+/** 直接归属当前分类的菜谱（根目录时为未分类菜谱 classificationId=null）。 */
+const directRecipes = computed<RecipeListItem[]>(() => {
+  if (props.currentClassificationId === null) {
+    return props.items.filter((item) => item.recipe.classificationId === null)
+  }
+  return props.items.filter(
+    (item) => item.recipe.classificationId === props.currentClassificationId,
   )
 })
+
+// ── 子树与标签筛选 ───────────────────────────────────────
+
+/** 当前分类子树的所有分类 id（含自身）。根目录时为 null（代表全部）。 */
+const subtreeIds = computed<Set<string> | null>(() => {
+  if (props.currentClassificationId === null) return null
+  const ids = new Set<string>([props.currentClassificationId])
+  const collect = (parentId: string) => {
+    for (const c of props.classifications) {
+      if (c.parentId === parentId && !ids.has(c.id)) {
+        ids.add(c.id)
+        collect(c.id)
+      }
+    }
+  }
+  collect(props.currentClassificationId)
+  return ids
+})
+
+/** 子树内的全部菜谱（标签筛选的范围）。根目录时为全部菜谱。 */
+const subtreeRecipes = computed<RecipeListItem[]>(() => {
+  const ids = subtreeIds.value
+  if (ids === null) return props.items
+  return props.items.filter(
+    (item) => item.recipe.classificationId && ids.has(item.recipe.classificationId),
+  )
+})
+
+/** 子树内用过的标签（去重、排序）。 */
+const subtreeTags = computed<string[]>(() => {
+  const tags = new Set<string>()
+  for (const item of subtreeRecipes.value) {
+    for (const tag of item.version.tags) {
+      tags.add(tag)
+    }
+  }
+  return [...tags].sort()
+})
+
+const selectedTag = ref<string | null>(null)
+
+/** 实际展示的菜谱列表。无标签筛选时只显示直接归属的；有标签时扩展到子树。 */
+const displayRecipes = computed<RecipeListItem[]>(() => {
+  if (selectedTag.value) {
+    return subtreeRecipes.value.filter((item) =>
+      item.version.tags.includes(selectedTag.value!),
+    )
+  }
+  return directRecipes.value
+})
+
+// ── 排序 ─────────────────────────────────────────────────
+
+const sortedClassifications = computed<Classification[]>(() => {
+  return [...childClassifications.value].sort((a, b) =>
+    compareTitles(a.name, b.name, props.sortOrder),
+  )
+})
+
+const sortedRecipes = computed<RecipeListItem[]>(() => {
+  return [...displayRecipes.value].sort((a, b) =>
+    compareTitles(a.version.title, b.version.title, props.sortOrder),
+  )
+})
+
+// ── 搜索框 ───────────────────────────────────────────────
+
+function onSearchInput(e: Event) {
+  emit('updateSearchQuery', (e.target as HTMLInputElement).value)
+}
+
+// ── ⋯ 菜单 ───────────────────────────────────────────────
+
+const showMenu = ref(false)
+
+function toggleMenu() {
+  showMenu.value = !showMenu.value
+}
+
+function closeMenu() {
+  showMenu.value = false
+}
+
+async function handleRename() {
+  closeMenu()
+  if (!props.currentClassificationId) return
+  const cat = props.classifications.find((c) => c.id === props.currentClassificationId)
+  if (!cat) return
+  const newName = window.prompt('重命名分类', cat.name)
+  if (newName && newName.trim() && newName !== cat.name) {
+    await renameClassification(props.repo, cat.id, newName.trim())
+    emit('classificationsChanged')
+  }
+}
+
+async function handleDelete() {
+  closeMenu()
+  if (!props.currentClassificationId) return
+  const cat = props.classifications.find((c) => c.id === props.currentClassificationId)
+  if (!cat) return
+  const { subClassifications, recipes } = await countSubtree(props.repo, cat.id)
+  const msg = `删除'${cat.name}'将同时删除其下 ${subClassifications} 个子分类和 ${recipes} 道菜谱（含制作记录），全部进入回收站可恢复。`
+  if (window.confirm(msg)) {
+    await props.repo.softDeleteClassification(cat.id)
+    emit('classificationsChanged')
+    emit('navigate', null)
+  }
+}
+
+// ── 新建子分类 ───────────────────────────────────────────
+
+async function handleCreateSubClassification() {
+  const name = window.prompt('新分类名称')
+  if (name && name.trim()) {
+    await createSubClassification(props.repo, name.trim(), props.currentClassificationId)
+    emit('classificationsChanged')
+  }
+}
+
+// ── 标签筛选 ─────────────────────────────────────────────
+
+function toggleTag(tag: string) {
+  selectedTag.value = selectedTag.value === tag ? null : tag
+}
+
+/** 切换分类时清除标签筛选。 */
+function enterClassification(id: string) {
+  selectedTag.value = null
+  emit('enterClassification', id)
+}
+
+function navigateTo(id: string | null) {
+  selectedTag.value = null
+  emit('navigate', id)
+}
 </script>
 
 <template>
   <div class="recipe-list-view">
+    <!-- 标题 -->
     <div class="list-header">
       <h1>MiSE</h1>
       <p class="tagline">个人专属菜谱</p>
-      <button class="btn-create" @click="emit('create')">+ 新建菜谱</button>
     </div>
 
-    <!-- 搜索框 -->
+    <!-- 搜索框 + 排序 -->
     <div class="search-bar">
       <input
-        v-model="searchQuery"
+        :value="searchQuery"
         type="search"
         placeholder="按菜名或食材搜索…"
         class="search-input"
+        @input="onSearchInput"
       />
       <button
         class="sort-toggle"
         :title="sortOrder === 'asc' ? '当前升序，点击切换降序' : '当前降序，点击切换升序'"
-        @click="sortOrder = sortOrder === 'asc' ? 'desc' : 'asc'"
+        @click="emit('updateSortOrder', sortOrder === 'asc' ? 'desc' : 'asc')"
       >
         {{ sortOrder === 'asc' ? 'A→Z' : 'Z→A' }}
       </button>
     </div>
 
-    <!-- 分类筛选 -->
-    <div class="filter-bar">
-      <button
-        class="filter-chip"
-        :class="{ active: selectedClassification === null }"
-        @click="selectedClassification = null"
-      >
-        全部
+    <!-- 面包屑 + ⋯ 菜单 -->
+    <div class="breadcrumb-bar">
+      <nav class="breadcrumb">
+        <span class="crumb" @click="navigateTo(null)">根目录</span>
+        <template v-for="c in breadcrumb" :key="c.id">
+          <span class="crumb-sep">/</span>
+          <span class="crumb" @click="navigateTo(c.id)">{{ c.name }}</span>
+        </template>
+      </nav>
+      <div v-if="currentClassificationId" class="menu-wrapper">
+        <button class="btn-menu" :class="{ active: showMenu }" @click="toggleMenu">⋯</button>
+        <div v-if="showMenu" class="menu-dropdown">
+          <button class="menu-item" @click="handleRename">重命名</button>
+          <button class="menu-item menu-danger" @click="handleDelete">删除分类</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 新建按钮行 -->
+    <div class="create-bar">
+      <button class="btn-create" @click="emit('createRecipe', currentClassificationId)">
+        + 新建菜谱
       </button>
-      <button
-        v-for="c in classifications"
-        :key="c.id"
-        class="filter-chip"
-        :class="{ active: selectedClassification === c.id }"
-        @click="selectedClassification = c.id"
-      >
-        {{ c.name }}
+      <button class="btn-create-sub" @click="handleCreateSubClassification">
+        + 新建子分类
       </button>
     </div>
 
-    <!-- 菜谱列表 -->
-    <p v-if="filteredItems.length === 0" class="empty-state">
-      {{ items.length === 0
-        ? '还没有菜谱，点「新建菜谱」开始记录。'
-        : searchQuery.trim()
-          ? '没有匹配的菜谱。'
-          : '该分类下还没有菜谱。' }}
+    <!-- 标签筛选 -->
+    <div v-if="subtreeTags.length > 0" class="filter-bar">
+      <button
+        v-for="tag in subtreeTags"
+        :key="tag"
+        class="filter-chip"
+        :class="{ active: selectedTag === tag }"
+        @click="toggleTag(tag)"
+      >
+        {{ tag }}
+      </button>
+    </div>
+
+    <!-- 混合列表 -->
+    <p
+      v-if="sortedClassifications.length === 0 && sortedRecipes.length === 0"
+      class="empty-state"
+    >
+      {{ selectedTag
+        ? '该标签下没有菜谱。'
+        : currentClassificationId === null
+          ? '还没有菜谱，点「新建菜谱」开始记录。'
+          : '该分类下还没有内容。' }}
     </p>
 
-    <ul v-else class="recipe-list">
+    <ul v-else class="mixed-list">
+      <!-- 子分类节点（在前） -->
       <li
-        v-for="item in filteredItems"
+        v-for="c in sortedClassifications"
+        :key="c.id"
+        class="classification-item"
+        @click="enterClassification(c.id)"
+      >
+        <span class="folder-icon">📁</span>
+        <span class="classification-name">{{ c.name }}</span>
+      </li>
+
+      <!-- 分隔线（两类都有时） -->
+      <li v-if="sortedClassifications.length > 0 && sortedRecipes.length > 0" class="list-divider"></li>
+
+      <!-- 菜谱项（在后） -->
+      <li
+        v-for="item in sortedRecipes"
         :key="item.recipe.id"
         class="recipe-item"
         @click="emit('select', item.recipe.id)"
@@ -139,30 +333,14 @@ const filteredItems = computed(() => {
 
 .tagline {
   color: #888;
-  margin: 0 0 16px;
+  margin: 0;
 }
 
-.btn-create {
-  background: #1976d2;
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  padding: 8px 20px;
-  font-size: 15px;
-  cursor: pointer;
-}
-
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 20px;
-}
-
+/* 搜索框 + 排序 */
 .search-bar {
   display: flex;
   gap: 8px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .search-input {
@@ -173,6 +351,11 @@ const filteredItems = computed(() => {
   font-size: 15px;
   font-family: inherit;
   box-sizing: border-box;
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: #1976d2;
 }
 
 .sort-toggle {
@@ -191,9 +374,127 @@ const filteredItems = computed(() => {
   color: #1976d2;
 }
 
-.search-input:focus {
-  outline: none;
-  border-color: #1976d2;
+/* 面包屑 + ⋯ 菜单 */
+.breadcrumb-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  position: relative;
+}
+
+.breadcrumb {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.crumb {
+  color: #1976d2;
+  cursor: pointer;
+}
+
+.crumb:hover {
+  text-decoration: underline;
+}
+
+.crumb-sep {
+  color: #bbb;
+}
+
+.menu-wrapper {
+  position: relative;
+}
+
+.btn-menu {
+  background: none;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  padding: 2px 10px;
+  font-size: 18px;
+  color: #666;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.btn-menu.active {
+  background: #f0f0f0;
+}
+
+.menu-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 4px;
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  z-index: 20;
+  min-width: 120px;
+  overflow: hidden;
+}
+
+.menu-item {
+  display: block;
+  width: 100%;
+  padding: 8px 16px;
+  background: none;
+  border: none;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.menu-item:hover {
+  background: #f5f5f5;
+}
+
+.menu-danger {
+  color: #d32f2f;
+}
+
+/* 新建按钮行 */
+.create-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.btn-create {
+  background: #1976d2;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 20px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.btn-create-sub {
+  background: #fff;
+  color: #1976d2;
+  border: 1px solid #1976d2;
+  border-radius: 6px;
+  padding: 8px 16px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.btn-create-sub:hover {
+  background: #e3f2fd;
+}
+
+/* 标签筛选 */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
 }
 
 .filter-chip {
@@ -212,6 +513,7 @@ const filteredItems = computed(() => {
   border-color: #1976d2;
 }
 
+/* 空状态 */
 .empty-state {
   color: #aaa;
   font-size: 15px;
@@ -219,10 +521,45 @@ const filteredItems = computed(() => {
   padding: 40px 0;
 }
 
-.recipe-list {
+/* 混合列表 */
+.mixed-list {
   list-style: none;
   padding: 0;
   margin: 0;
+}
+
+.classification-item {
+  padding: 14px 0;
+  border-bottom: 1px solid #eee;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.classification-item:hover {
+  background: #fafafa;
+}
+
+.classification-item:hover .classification-name {
+  color: #1976d2;
+}
+
+.folder-icon {
+  font-size: 18px;
+}
+
+.classification-name {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.list-divider {
+  border-bottom: 2px solid #f0f0f0;
+  margin: 0;
+  padding: 0;
+  height: 0;
+  list-style: none;
 }
 
 .recipe-item {

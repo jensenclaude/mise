@@ -1,0 +1,205 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import type { Classification } from '../db'
+
+const props = defineProps<{
+  modelValue: string | null
+  classifications: Classification[]
+}>()
+
+const emit = defineEmits<{
+  'update:modelValue': [value: string | null]
+}>()
+
+const open = ref(false)
+
+/** 树节点——带深度信息，用于缩进渲染。 */
+interface TreeNode {
+  classification: Classification
+  depth: number
+  children: TreeNode[]
+}
+
+/** 从 classifications 数组构建树，根级 parentId=null。 */
+const tree = computed<TreeNode[]>(() => {
+  const build = (parentId: string | null, depth: number): TreeNode[] => {
+    return props.classifications
+      .filter((c) => c.parentId === parentId)
+      .sort((a, b) => a.name.localeCompare(b.name, 'zh', { numeric: true, sensitivity: 'base' }))
+      .map((c) => ({
+        classification: c,
+        depth,
+        children: build(c.id, depth + 1),
+      }))
+  }
+  return build(null, 0)
+})
+
+/** 扁平化树为线性列表，保留深度，用于递归渲染下拉项。 */
+const flatNodes = computed<TreeNode[]>(() => {
+  const result: TreeNode[] = []
+  const walk = (nodes: TreeNode[]) => {
+    for (const node of nodes) {
+      result.push(node)
+      walk(node.children)
+    }
+  }
+  walk(tree.value)
+  return result
+})
+
+/** 当前选中分类的完整路径文本，如 "肉类 / 牛肉"。null 显示"未分类"。 */
+const displayText = computed(() => {
+  if (!props.modelValue) return '未分类'
+  const path: string[] = []
+  let current = props.classifications.find((c) => c.id === props.modelValue)
+  while (current) {
+    path.unshift(current.name)
+    current = current.parentId
+      ? props.classifications.find((c) => c.id === current!.parentId)
+      : undefined
+  }
+  return path.length > 0 ? path.join(' / ') : '未分类'
+})
+
+function select(id: string | null) {
+  emit('update:modelValue', id)
+  open.value = false
+}
+
+function toggle() {
+  open.value = !open.value
+}
+
+/** 点击外部关闭下拉。 */
+function onOutsideClick(e: MouseEvent) {
+  const el = e.target as HTMLElement
+  if (!el.closest('.tree-select')) {
+    open.value = false
+  }
+}
+
+onMounted(() => document.addEventListener('click', onOutsideClick))
+onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
+</script>
+
+<template>
+  <div class="tree-select">
+    <button type="button" class="tree-select-trigger" @click="toggle">
+      <span class="tree-select-text">{{ displayText }}</span>
+      <span class="tree-select-arrow" :class="{ open: open }">▾</span>
+    </button>
+
+    <ul v-if="open" class="tree-select-dropdown">
+      <li
+        class="tree-option"
+        :class="{ active: modelValue === null }"
+        @click="select(null)"
+      >
+        <span class="tree-option-name">未分类</span>
+      </li>
+      <li
+        v-for="node in flatNodes"
+        :key="node.classification.id"
+        class="tree-option"
+        :class="{ active: modelValue === node.classification.id }"
+        :style="{ paddingLeft: `${12 + node.depth * 20}px` }"
+        @click="select(node.classification.id)"
+      >
+        <span v-if="node.depth > 0" class="tree-indent">└ </span>
+        <span class="tree-option-name">{{ node.classification.name }}</span>
+      </li>
+    </ul>
+  </div>
+</template>
+
+<style scoped>
+.tree-select {
+  position: relative;
+  width: 100%;
+}
+
+.tree-select-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 15px;
+  font-family: inherit;
+  cursor: pointer;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.tree-select-trigger:hover {
+  border-color: #1976d2;
+}
+
+.tree-select-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-select-arrow {
+  color: #999;
+  font-size: 12px;
+  transition: transform 0.15s;
+}
+
+.tree-select-arrow.open {
+  transform: rotate(180deg);
+}
+
+.tree-select-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 4px 0;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background: #fff;
+  z-index: 20;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+}
+
+.tree-option {
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.tree-option:hover {
+  background: #f5f5f5;
+}
+
+.tree-option.active {
+  background: #e3f2fd;
+  color: #1565c0;
+  font-weight: 500;
+}
+
+.tree-indent {
+  color: #bbb;
+  font-size: 12px;
+  margin-right: 2px;
+}
+
+.tree-option-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+</style>

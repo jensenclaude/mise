@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { seedDefaults, type Recipe, type RecipeVersion, type Classification, type CookingAttempt } from './db'
 import { DexieRepository } from './domain/dexie-repository'
 import { createRecipe, updateRecipe, type RecipeFormData, type DraftImage } from './domain/recipe-service'
@@ -15,10 +15,12 @@ import {
 import { createBackup, serializeBackup, parseBackup, restoreBackup } from './domain/backup-service'
 import { clearImageCache } from './image-cache'
 import type { TrashItem } from './domain/repository'
+import type { SortOrder } from './domain/search-service'
 import RecipeList, { type RecipeListItem } from './components/RecipeList.vue'
 import RecipeForm from './components/RecipeForm.vue'
 import RecipeDetail from './components/RecipeDetail.vue'
 import TrashBin from './components/TrashBin.vue'
+import SearchView from './components/SearchView.vue'
 import ImagePreview from './components/ImagePreview.vue'
 
 const repo = new DexieRepository()
@@ -33,9 +35,13 @@ function openImagePreview(url: string) {
 
 // ── 视图状态 ─────────────────────────────────────────────
 
-type View = 'list' | 'create' | 'detail' | 'edit' | 'trash'
+type View = 'list' | 'search' | 'create' | 'detail' | 'edit' | 'trash'
 const view = ref<View>('list')
 const selectedRecipeId = ref<string | null>(null)
+const currentClassificationId = ref<string | null>(null)
+const searchQuery = ref('')
+const sortOrder = ref<SortOrder>('asc')
+const createDefaultClassificationId = ref<string | null>(null)
 
 // ── 数据 ─────────────────────────────────────────────────
 
@@ -156,14 +162,45 @@ onMounted(async () => {
 
 // ── 导航 ─────────────────────────────────────────────────
 
+/** 返回列表视图——根据搜索框状态决定回列表还是搜索视图。 */
 function showList() {
-  view.value = 'list'
   selectedRecipeId.value = null
+  view.value = searchQuery.value.trim() ? 'search' : 'list'
 }
 
-function showCreate() {
+function showCreate(defaultClassificationId: string | null = null) {
+  createDefaultClassificationId.value = defaultClassificationId
   view.value = 'create'
 }
+
+function enterClassification(classificationId: string) {
+  currentClassificationId.value = classificationId
+}
+
+function navigateToClassification(classificationId: string | null) {
+  currentClassificationId.value = classificationId
+}
+
+function updateSearchQuery(value: string) {
+  searchQuery.value = value
+}
+
+function updateSortOrder(value: SortOrder) {
+  sortOrder.value = value
+}
+
+function clearSearch() {
+  searchQuery.value = ''
+}
+
+// 搜索框有内容时自动从列表视图切换到搜索视图，清空时切回
+watch(searchQuery, (q) => {
+  if (q.trim() && view.value === 'list') {
+    view.value = 'search'
+  } else if (!q.trim() && view.value === 'search') {
+    view.value = 'list'
+  }
+})
 
 async function showDetail(recipeId: string) {
   selectedRecipeId.value = recipeId
@@ -217,8 +254,7 @@ async function handleEditSubmit(data: RecipeFormData) {
 async function handleDelete(recipeId: string) {
   await repo.softDeleteRecipe(recipeId)
   await loadData()
-  view.value = 'list'
-  selectedRecipeId.value = null
+  showList()
 }
 
 // ── 回收站 ───────────────────────────────────────────────
@@ -321,8 +357,9 @@ async function handleImportFile(event: Event) {
 
     await restoreBackup(repo, backup)
     await loadData()
-    view.value = 'list'
-    selectedRecipeId.value = null
+    currentClassificationId.value = null
+    searchQuery.value = ''
+    showList()
   } catch (e) {
     alert(`导入失败：${e instanceof Error ? e.message : '未知错误'}`)
   } finally {
@@ -335,13 +372,22 @@ async function handleImportFile(event: Event) {
   <main>
     <p v-if="!ready">加载中…</p>
 
-    <!-- 列表视图 -->
+    <!-- 列表视图（分类目录）-->
     <div v-else-if="view === 'list'" class="list-wrapper">
       <RecipeList
         :items="listItems"
         :classifications="classifications"
+        :current-classification-id="currentClassificationId"
+        :repo="repo"
+        :search-query="searchQuery"
+        :sort-order="sortOrder"
         @select="showDetail"
-        @create="showCreate"
+        @create-recipe="showCreate"
+        @enter-classification="enterClassification"
+        @navigate="navigateToClassification"
+        @update-search-query="updateSearchQuery"
+        @update-sort-order="updateSortOrder"
+        @classifications-changed="loadData"
       />
       <button class="btn-trash-nav" @click="showTrash">回收站</button>
       <div class="backup-bar">
@@ -357,6 +403,18 @@ async function handleImportFile(event: Event) {
       </div>
     </div>
 
+    <!-- 搜索视图 -->
+    <SearchView
+      v-else-if="view === 'search'"
+      :items="listItems"
+      :search-query="searchQuery"
+      :sort-order="sortOrder"
+      @select="showDetail"
+      @update-search-query="updateSearchQuery"
+      @update-sort-order="updateSortOrder"
+      @back="clearSearch"
+    />
+
     <!-- 新建视图 -->
     <RecipeForm
       v-else-if="view === 'create'"
@@ -364,6 +422,7 @@ async function handleImportFile(event: Event) {
       :repo="repo"
       :classifications="classifications"
       :existing-tags="existingTags"
+      :default-classification-id="createDefaultClassificationId"
       @submit="handleCreate"
       @back="showList"
       @preview-image="openImagePreview"

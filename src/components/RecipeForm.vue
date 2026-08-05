@@ -6,6 +6,7 @@ import { DIFFICULTY_LABELS } from '../domain/recipe-service'
 import type { Repository } from '../domain/repository'
 import { getImageUrl } from '../image-cache'
 import ImageInput from './ImageInput.vue'
+import ClassificationTreeSelect from './ClassificationTreeSelect.vue'
 
 const props = defineProps<{
   mode: 'create' | 'edit'
@@ -13,6 +14,7 @@ const props = defineProps<{
   classifications: Classification[]
   existingTags: string[]
   repo: Repository
+  defaultClassificationId?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -46,7 +48,11 @@ function emptyForm(): RecipeFormData {
   }
 }
 
-const form = ref<RecipeFormData>(props.initialData ? { ...props.initialData } : emptyForm())
+const form = ref<RecipeFormData>(
+  props.initialData
+    ? { ...props.initialData }
+    : { ...emptyForm(), classificationId: props.defaultClassificationId ?? null },
+)
 
 // ── 图片草稿状态 ─────────────────────────────────────────
 
@@ -261,10 +267,10 @@ function handleSubmit() {
     <!-- 分类 -->
     <div class="field">
       <label class="field-label">分类</label>
-      <select v-model="form.classificationId" class="select-input">
-        <option :value="null">未分类</option>
-        <option v-for="c in classifications" :key="c.id" :value="c.id">{{ c.name }}</option>
-      </select>
+      <ClassificationTreeSelect
+        v-model="form.classificationId"
+        :classifications="classifications"
+      />
     </div>
 
     <!-- 封面图 -->
