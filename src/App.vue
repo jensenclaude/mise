@@ -162,6 +162,16 @@ async function showDetail(recipeId: string) {
   await loadAttempts(recipeId)
 }
 
+/** 取消编辑，回详情页——丢弃草稿，恢复原数据。 */
+async function showDetailFromEdit() {
+  if (selectedRecipeId.value) {
+    await refreshSelectedVersion()
+    view.value = 'detail'
+  } else {
+    view.value = 'list'
+  }
+}
+
 function showEdit() {
   if (selectedRecipeId.value) {
     view.value = 'edit'
@@ -374,7 +384,7 @@ async function handleImportFile(event: Event) {
       :classifications="classifications"
       :existing-tags="existingTags"
       @submit="handleEditSubmit"
-      @back="showList"
+      @cancel="showDetailFromEdit"
     />
 
     <!-- 回收站视图 -->

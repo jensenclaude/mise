@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import type { Ingredient, Step, Classification } from '../db'
 import type { RecipeFormData, Difficulty, DraftImage } from '../domain/recipe-service'
 import { DIFFICULTY_LABELS } from '../domain/recipe-service'
@@ -18,6 +18,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   submit: [data: RecipeFormData]
   back: []
+  cancel: []
 }>()
 
 // ── 难度枚举 ─────────────────────────────────────────────
@@ -145,28 +146,11 @@ function onTagInputBlur() {
   }, 200)
 }
 
-// ── dirty 状态 ───────────────────────────────────────────
-
-const dirty = ref(false)
-let skipInitialDirty = true
-
-// 深度 watch 表单 + 图片草稿，任何改动置 dirty（跳过初始化触发）
-watch(
-  [form, coverImages, stepImages],
-  () => {
-    if (skipInitialDirty) {
-      skipInitialDirty = false
-      return
-    }
-    dirty.value = true
-  },
-  { deep: true },
-)
-
 // ── beforeunload 拦截 ───────────────────────────────────
+// 编辑模式无返回按钮，必须保存或取消才能离开。刷新/关闭页面也拦截。
 
 function beforeUnloadHandler(e: BeforeUnloadEvent) {
-  if (dirty.value) {
+  if (props.mode === 'edit') {
     e.preventDefault()
     e.returnValue = ''
   }
@@ -229,18 +213,18 @@ function handleSubmit() {
     stepImages: stepImages.value,
   })
   emit('submit', data)
-  dirty.value = false
 }
 </script>
 
 <template>
   <div class="recipe-form">
     <div class="form-header">
-      <button class="btn-back" @click="emit('back')">← 返回</button>
+      <!-- 创建模式：返回按钮；编辑模式：无返回，必须保存或取消 -->
+      <button v-if="mode === 'create'" class="btn-back" @click="emit('back')">← 返回</button>
       <h2>{{ mode === 'create' ? '新建菜谱' : '编辑菜谱' }}</h2>
-      <span v-if="mode === 'edit' && dirty" class="dirty-indicator">未保存</span>
-      <!-- 编辑模式：保存按钮在右上角，与详情页"编辑"按钮同位置 -->
+      <!-- 编辑模式：取消 + 保存，在 header 右上角 -->
       <div v-if="mode === 'edit'" class="header-actions">
+        <button class="btn-action" @click="emit('cancel')">取消</button>
         <button
           class="btn-action btn-primary"
           :disabled="!form.title.trim()"
@@ -411,15 +395,8 @@ function handleSubmit() {
 
 .header-actions {
   margin-left: auto;
-}
-
-.dirty-indicator {
-  font-size: 13px;
-  color: #e65100;
-  background: #fff3e0;
-  padding: 2px 10px;
-  border-radius: 12px;
-  white-space: nowrap;
+  display: flex;
+  gap: 8px;
 }
 
 .btn-back {
