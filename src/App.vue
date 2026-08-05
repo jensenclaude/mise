@@ -189,6 +189,8 @@ async function handleEditSubmit(data: RecipeFormData) {
   await refreshSelectedVersion()
   // 刷新标签列表（可能新增了标签）
   existingTags.value = await repo.getAllTags()
+  // 保存后返回详情页（不回主列表）
+  view.value = 'detail'
 }
 
 // ── 删除菜谱（软删）─────────────────────────────────────

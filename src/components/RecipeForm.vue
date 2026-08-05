@@ -239,6 +239,16 @@ function handleSubmit() {
       <button class="btn-back" @click="emit('back')">← 返回</button>
       <h2>{{ mode === 'create' ? '新建菜谱' : '编辑菜谱' }}</h2>
       <span v-if="mode === 'edit' && dirty" class="dirty-indicator">未保存</span>
+      <!-- 编辑模式：保存按钮在右上角，与详情页"编辑"按钮同位置 -->
+      <div v-if="mode === 'edit'" class="header-actions">
+        <button
+          class="btn-action btn-primary"
+          :disabled="!form.title.trim()"
+          @click="handleSubmit"
+        >
+          保存
+        </button>
+      </div>
     </div>
 
     <!-- 菜名 -->
@@ -370,10 +380,10 @@ function handleSubmit() {
       ></textarea>
     </div>
 
-    <!-- 操作按钮 -->
-    <div class="form-actions">
+    <!-- 操作按钮（仅创建模式在底部；编辑模式的保存按钮在 header 右上角） -->
+    <div v-if="mode === 'create'" class="form-actions">
       <button class="btn-primary" :disabled="!form.title.trim()" @click="handleSubmit">
-        {{ mode === 'create' ? '创建' : '保存' }}
+        创建
       </button>
     </div>
   </div>
@@ -396,10 +406,14 @@ function handleSubmit() {
 .form-header h2 {
   margin: 0;
   font-size: 20px;
+  flex: 1;
+}
+
+.header-actions {
+  margin-left: auto;
 }
 
 .dirty-indicator {
-  margin-left: auto;
   font-size: 13px;
   color: #e65100;
   background: #fff3e0;
@@ -632,5 +646,10 @@ function handleSubmit() {
 .btn-primary:disabled {
   background: #bbb;
   cursor: not-allowed;
+}
+
+.header-actions .btn-primary {
+  padding: 4px 16px;
+  font-size: 14px;
 }
 </style>
