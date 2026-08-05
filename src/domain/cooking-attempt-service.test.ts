@@ -5,6 +5,7 @@ import {
   recordAttempt,
   updateAttemptNarrative,
   listAttempts,
+  deleteAttempt,
 } from './cooking-attempt-service'
 import { makeClassification, fullFormData } from './test-helpers'
 import type { Repository } from './repository'
@@ -343,6 +344,43 @@ describe('CookingAttemptService', () => {
       const asset = await repo.getAsset(assetId)
       expect(asset).toBeDefined()
       expect(asset!.refCount).toBe(1)
+    })
+  })
+
+  // ── 切片：硬删除制作记录 ──
+  describe('deleteAttempt', () => {
+    it('删除后该菜做过次数减 1', async () => {
+      await recordAttempt(repo, recipeId, { date: '2026-01-10', narrative: null })
+      const a2 = await recordAttempt(repo, recipeId, { date: '2026-01-11', narrative: null })
+      expect((await listAttempts(repo, recipeId)).length).toBe(2)
+
+      await deleteAttempt(repo, a2.id)
+      const remaining = await listAttempts(repo, recipeId)
+      expect(remaining.length).toBe(1)
+      expect(remaining[0].date).toBe('2026-01-10')
+    })
+
+    it('删除带图片的记录时递减 asset refCount，归零物理删', async () => {
+      const blob = new Blob(['img'], { type: 'image/webp' })
+      const draft: DraftImage = {
+        id: crypto.randomUUID(),
+        newBlob: blob,
+        previewUrl: 'blob:fake',
+      }
+      const a = await recordAttempt(repo, recipeId, {
+        date: '2026-01-10',
+        narrative: null,
+        images: [draft],
+      })
+      const assetId = a.imageRefs[0].assetId
+      expect((await repo.getAsset(assetId))?.refCount).toBe(1)
+
+      await deleteAttempt(repo, a.id)
+      expect(await repo.getAsset(assetId)).toBeUndefined()
+    })
+
+    it('删除不存在的记录抛错', async () => {
+      await expect(deleteAttempt(repo, 'nonexistent')).rejects.toThrow()
     })
   })
 })

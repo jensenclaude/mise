@@ -147,3 +147,16 @@ export async function listAttempts(
     return cb.localeCompare(ca)
   })
 }
+
+/**
+ * 硬删除一条制作记录——直接从 Repository 移除（不进回收站）。
+ * repo.deleteAttempt 会递减其引用的 asset refCount，归零物理删。
+ * attempt 不存在时抛错。UI 层应在调用前用确认对话框防误删。
+ */
+export async function deleteAttempt(repo: Repository, attemptId: string): Promise<void> {
+  const attempt = await repo.getAttempt(attemptId)
+  if (!attempt) {
+    throw new Error(`制作记录不存在: ${attemptId}`)
+  }
+  await repo.deleteAttempt(attemptId)
+}

@@ -3,7 +3,7 @@ import { ref, onMounted, computed } from 'vue'
 import { seedDefaults, type Recipe, type RecipeVersion, type Classification, type CookingAttempt } from './db'
 import { DexieRepository } from './domain/dexie-repository'
 import { createRecipe, updateRecipe, type RecipeFormData, type DraftImage } from './domain/recipe-service'
-import { recordAttempt, updateAttemptNarrative, listAttempts } from './domain/cooking-attempt-service'
+import { recordAttempt, updateAttemptNarrative, listAttempts, deleteAttempt } from './domain/cooking-attempt-service'
 import {
   listTrash,
   listTrashClassifications,
@@ -253,6 +253,16 @@ async function handleUpdateAttemptNarrative(attemptId: string, narrative: string
   }
 }
 
+// ── 删除制作记录 ─────────────────────────────────────────
+
+async function handleDeleteAttempt(attemptId: string) {
+  await deleteAttempt(repo, attemptId)
+  clearImageCache()
+  if (selectedRecipeId.value) {
+    await loadAttempts(selectedRecipeId.value)
+  }
+}
+
 // ── 备份与恢复 ───────────────────────────────────────────
 
 const importInput = ref<HTMLInputElement | null>(null)
@@ -350,6 +360,7 @@ async function handleImportFile(event: Event) {
       @back="showList"
       @record-attempt="handleRecordAttempt"
       @update-attempt-narrative="handleUpdateAttemptNarrative"
+      @delete-attempt="handleDeleteAttempt"
     />
 
     <!-- 编辑视图 -->

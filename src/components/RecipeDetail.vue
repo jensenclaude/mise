@@ -20,6 +20,7 @@ const emit = defineEmits<{
   back: []
   recordAttempt: [date: string, narrative: string | null, images: DraftImage[]]
   updateAttemptNarrative: [attemptId: string, narrative: string | null, images?: DraftImage[]]
+  deleteAttempt: [attemptId: string]
 }>()
 
 // ── 记一次制作 ───────────────────────────────────────────
@@ -70,6 +71,16 @@ function saveEdit() {
   editingId.value = null
   editingNarrative.value = ''
   editingImages.value = []
+}
+
+function confirmDelete(attempt: CookingAttempt) {
+  const imgCount = attempt.imageRefs.length
+  const msg = imgCount > 0
+    ? `确定删除这条制作记录？含 ${imgCount} 张图片，删除后不可恢复。`
+    : '确定删除这条制作记录？删除后不可恢复。'
+  if (window.confirm(msg)) {
+    emit('deleteAttempt', attempt.id)
+  }
 }
 </script>
 
@@ -182,14 +193,23 @@ function saveEdit() {
         <li v-for="attempt in attempts" :key="attempt.id" class="attempt-item">
           <div class="attempt-item-header">
             <span class="attempt-date">{{ attempt.date }}</span>
-            <button
-              v-if="editingId !== attempt.id"
-              class="btn-edit-narrative"
-              @click="startEdit(attempt)"
-            >
-              补写/编辑
-            </button>
-            <button v-else class="btn-edit-narrative" @click="cancelEdit">取消</button>
+            <div class="attempt-item-actions">
+              <button
+                v-if="editingId !== attempt.id"
+                class="btn-edit-narrative"
+                @click="startEdit(attempt)"
+              >
+                编辑
+              </button>
+              <button v-else class="btn-edit-narrative" @click="cancelEdit">取消</button>
+              <button
+                v-if="editingId !== attempt.id"
+                class="btn-edit-narrative btn-delete-attempt"
+                @click="confirmDelete(attempt)"
+              >
+                删除
+              </button>
+            </div>
           </div>
 
           <!-- 非编辑态：展示叙述 + 成品照 -->
@@ -539,6 +559,11 @@ function saveEdit() {
   margin-bottom: 4px;
 }
 
+.attempt-item-actions {
+  display: flex;
+  gap: 4px;
+}
+
 .attempt-date {
   font-size: 14px;
   font-weight: 500;
@@ -556,6 +581,10 @@ function saveEdit() {
 
 .btn-edit-narrative:hover {
   text-decoration: underline;
+}
+
+.btn-delete-attempt {
+  color: #e53935;
 }
 
 .attempt-narrative {
