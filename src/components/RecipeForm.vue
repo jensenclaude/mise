@@ -222,9 +222,9 @@ function handleSubmit() {
       <!-- 创建模式：返回按钮；编辑模式：无返回，必须保存或取消 -->
       <button v-if="mode === 'create'" class="btn-back" @click="emit('back')">← 返回</button>
       <h2>{{ mode === 'create' ? '新建菜谱' : '编辑菜谱' }}</h2>
-      <!-- 编辑模式：取消 + 保存，在 header 右上角 -->
+      <!-- 编辑模式：保存 + 取消，在 header 右上角 -->
       <div v-if="mode === 'edit'" class="header-actions">
-        <button class="btn-action" @click="emit('cancel')">取消</button>
+        <button class="btn-action btn-cancel" @click="emit('cancel')">取消</button>
         <button
           class="btn-action btn-primary"
           :disabled="!form.title.trim()"
@@ -628,5 +628,19 @@ function handleSubmit() {
 .header-actions .btn-primary {
   padding: 4px 16px;
   font-size: 14px;
+}
+
+.header-actions .btn-cancel {
+  background: #f5f5f5;
+  color: #666;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 16px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.header-actions .btn-cancel:hover {
+  background: #e0e0e0;
 }
 </style>
