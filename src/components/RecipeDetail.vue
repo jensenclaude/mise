@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { Recipe, RecipeVersion, Classification, CookingAttempt } from '../db'
+import type { Recipe, RecipeVersion, Classification, CookingAttempt, ImageReference } from '../db'
 import { DIFFICULTY_LABELS, type DraftImage } from '../domain/recipe-service'
 import type { Repository } from '../domain/repository'
+import { getImageUrl } from '../image-cache'
 import LazyImage from './LazyImage.vue'
 import ImageInput from './ImageInput.vue'
 
@@ -35,7 +36,7 @@ const attemptImages = ref<DraftImage[]>([])
 
 function handleRecord() {
   const narrative = attemptNarrative.value.trim()
-  emit('recordAttempt', attemptDate.value, narrative || null, attemptImages.value)
+  emit('recordAttempt', attemptDate.value, narrative || null, toPlainDrafts(attemptImages.value))
   // 重置表单
   attemptDate.value = today()
   attemptNarrative.value = ''
@@ -48,14 +49,20 @@ const editingId = ref<string | null>(null)
 const editingNarrative = ref('')
 const editingImages = ref<DraftImage[]>([])
 
-function startEdit(attempt: CookingAttempt) {
+async function startEdit(attempt: CookingAttempt) {
   editingId.value = attempt.id
   editingNarrative.value = attempt.narrative ?? ''
-  editingImages.value = attempt.imageRefs.map((ref) => ({
-    id: ref.assetId,
-    existing: ref,
-    previewUrl: '',
-  }))
+  // 已有图片需异步取 objectURL 作预览
+  const drafts: DraftImage[] = []
+  for (const ref of attempt.imageRefs) {
+    const url = await getImageUrl(props.repo, ref.assetId)
+    drafts.push({
+      id: ref.assetId,
+      existing: { assetId: ref.assetId, caption: ref.caption },
+      previewUrl: url ?? '',
+    })
+  }
+  editingImages.value = drafts
 }
 
 function cancelEdit() {
@@ -64,10 +71,20 @@ function cancelEdit() {
   editingImages.value = []
 }
 
+/** 剥掉 Vue Proxy，构造纯对象——IndexedDB 不能克隆 Proxy。保留 Blob。 */
+function toPlainDrafts(drafts: DraftImage[]): DraftImage[] {
+  return drafts.map((d) => ({
+    id: d.id,
+    newBlob: d.newBlob,
+    existing: d.existing ? { assetId: d.existing.assetId, caption: d.existing.caption } : undefined,
+    previewUrl: d.previewUrl,
+  }))
+}
+
 function saveEdit() {
   if (!editingId.value) return
   const narrative = editingNarrative.value.trim()
-  emit('updateAttemptNarrative', editingId.value, narrative || null, editingImages.value)
+  emit('updateAttemptNarrative', editingId.value, narrative || null, toPlainDrafts(editingImages.value))
   editingId.value = null
   editingNarrative.value = ''
   editingImages.value = []
