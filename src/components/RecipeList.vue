@@ -39,6 +39,7 @@ const emit = defineEmits<{
   navigate: [classificationId: string | null]
   updateSearchQuery: [value: string]
   updateSortOrder: [value: SortOrder]
+  enterSearch: []
   classificationsChanged: []
   collectionsChanged: []
   renameRecipe: [recipeId: string, newTitle: string]
@@ -486,6 +487,7 @@ function navigateTo(id: string | null) {
         placeholder="按菜名或食材搜索…"
         class="search-input"
         @input="onSearchInput"
+        @focus="emit('enterSearch')"
       />
       <button
         class="sort-toggle"

@@ -167,10 +167,10 @@ onMounted(async () => {
 
 // ── 导航 ─────────────────────────────────────────────────
 
-/** 返回列表视图——根据搜索框状态决定回列表还是搜索视图。保留当前分类/收藏夹位置。 */
+/** 返回列表视图。保留当前分类/收藏夹位置。 */
 function showList() {
   selectedRecipeId.value = null
-  view.value = searchQuery.value.trim() ? 'search' : 'list'
+  view.value = 'list'
 }
 
 function showCreate(defaultClassificationId: string | null = null) {
@@ -209,16 +209,15 @@ function updateSortOrder(value: SortOrder) {
 
 function clearSearch() {
   searchQuery.value = ''
+  view.value = 'list'
 }
 
-// 搜索框有内容时自动从列表视图切换到搜索视图，清空时切回
-watch(searchQuery, (q) => {
-  if (q.trim() && view.value === 'list') {
+/** 点击搜索框时进入搜索视图——不等输入第一个字符，避免 IME 被截断。 */
+function enterSearch() {
+  if (view.value === 'list') {
     view.value = 'search'
-  } else if (!q.trim() && view.value === 'search') {
-    view.value = 'list'
   }
-})
+}
 
 async function showDetail(recipeId: string) {
   selectedRecipeId.value = recipeId
@@ -417,6 +416,7 @@ async function handleImportFile(event: Event) {
         @navigate="navigateToClassification"
         @update-search-query="updateSearchQuery"
         @update-sort-order="updateSortOrder"
+        @enter-search="enterSearch"
         @classifications-changed="loadData"
         @collections-changed="loadData"
         @rename-recipe="handleRenameRecipe"
