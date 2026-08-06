@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import type { Recipe, RecipeVersion, Classification } from '../db'
 import type { Repository } from '../domain/repository'
 import { compareTitles, type SortOrder } from '../domain/search-service'
@@ -162,16 +162,43 @@ function closeMenu() {
   showMenu.value = false
 }
 
-async function handleRename() {
+// ── 重命名（内联编辑面包屑分类名）────────────────────────
+
+const isRenaming = ref(false)
+const renameValue = ref('')
+const renameInputEl = ref<HTMLInputElement | null>(null)
+
+function startRename() {
   closeMenu()
   if (!props.currentClassificationId) return
   const cat = props.classifications.find((c) => c.id === props.currentClassificationId)
   if (!cat) return
-  const newName = window.prompt('重命名分类', cat.name)
-  if (newName && newName.trim() && newName !== cat.name) {
-    await renameClassification(props.repo, cat.id, newName.trim())
+  isRenaming.value = true
+  renameValue.value = cat.name
+  nextTick(() => {
+    renameInputEl.value?.focus()
+    renameInputEl.value?.select()
+  })
+}
+
+async function confirmRename() {
+  if (!isRenaming.value) return
+  const newName = renameValue.value.trim()
+  isRenaming.value = false
+  renameValue.value = ''
+  if (!props.currentClassificationId) return
+  const cat = props.classifications.find((c) => c.id === props.currentClassificationId)
+  if (!cat) return
+  // 空输入或未改名 → 还原，不提交
+  if (newName && newName !== cat.name) {
+    await renameClassification(props.repo, cat.id, newName)
     emit('classificationsChanged')
   }
+}
+
+function cancelRename() {
+  isRenaming.value = false
+  renameValue.value = ''
 }
 
 async function handleDelete() {
@@ -188,14 +215,35 @@ async function handleDelete() {
   }
 }
 
-// ── 新建子分类 ───────────────────────────────────────────
+// ── 新建子分类（内联输入）────────────────────────────────
 
-async function handleCreateSubClassification() {
-  const name = window.prompt('新分类名称')
-  if (name && name.trim()) {
-    await createSubClassification(props.repo, name.trim(), props.currentClassificationId)
+const newClassificationName = ref('')
+const isCreatingClassification = ref(false)
+const newClassificationInput = ref<HTMLInputElement | null>(null)
+
+function startCreateClassification() {
+  isCreatingClassification.value = true
+  newClassificationName.value = ''
+  // 下一个 tick 后聚焦（等 DOM 渲染）
+  nextTick(() => {
+    newClassificationInput.value?.focus()
+  })
+}
+
+async function confirmCreateClassification() {
+  if (!isCreatingClassification.value) return
+  const name = newClassificationName.value.trim()
+  isCreatingClassification.value = false
+  newClassificationName.value = ''
+  if (name) {
+    await createSubClassification(props.repo, name, props.currentClassificationId)
     emit('classificationsChanged')
   }
+}
+
+function cancelCreateClassification() {
+  isCreatingClassification.value = false
+  newClassificationName.value = ''
 }
 
 // ── 标签筛选 ─────────────────────────────────────────────
@@ -248,15 +296,33 @@ function navigateTo(id: string | null) {
     <div class="breadcrumb-bar">
       <nav class="breadcrumb">
         <span class="crumb" @click="navigateTo(null)">根目录</span>
-        <template v-for="c in breadcrumb" :key="c.id">
+        <!-- 非最后一段 -->
+        <template v-for="(c, i) in breadcrumb.slice(0, -1)" :key="c.id">
           <span class="crumb-sep">/</span>
           <span class="crumb" @click="navigateTo(c.id)">{{ c.name }}</span>
+        </template>
+        <!-- 最后一段：重命名时显示输入框，否则显示 span -->
+        <template v-if="breadcrumb.length > 0">
+          <span class="crumb-sep">/</span>
+          <input
+            v-if="isRenaming"
+            ref="renameInputEl"
+            v-model="renameValue"
+            type="text"
+            class="rename-input"
+            @keydown.enter="confirmRename"
+            @keydown.esc="cancelRename"
+            @blur="confirmRename"
+          />
+          <span v-else class="crumb" @click="navigateTo(breadcrumb[breadcrumb.length - 1].id)">
+            {{ breadcrumb[breadcrumb.length - 1].name }}
+          </span>
         </template>
       </nav>
       <div v-if="currentClassificationId" class="menu-wrapper">
         <button class="btn-menu" :class="{ active: showMenu }" @click="toggleMenu">⋯</button>
         <div v-if="showMenu" class="menu-dropdown">
-          <button class="menu-item" @click="handleRename">重命名</button>
+          <button class="menu-item" @click="startRename">重命名</button>
           <button class="menu-item menu-danger" @click="handleDelete">删除分类</button>
         </div>
       </div>
@@ -267,7 +333,7 @@ function navigateTo(id: string | null) {
       <button class="btn-create" @click="emit('createRecipe', currentClassificationId)">
         + 新建菜谱
       </button>
-      <button class="btn-create-sub" @click="handleCreateSubClassification">
+      <button class="btn-create-sub" @click="startCreateClassification">
         + 新建子分类
       </button>
     </div>
@@ -317,6 +383,21 @@ function navigateTo(id: string | null) {
         </template>
       </li>
     </ul>
+
+    <!-- 内联新建子分类输入项（独立于列表，空列表时也能显示） -->
+    <div v-if="isCreatingClassification" class="new-classification-item">
+      <span class="folder-icon">📁</span>
+      <input
+        ref="newClassificationInput"
+        v-model="newClassificationName"
+        type="text"
+        placeholder="输入分类名称…"
+        class="new-classification-input"
+        @keydown.enter="confirmCreateClassification"
+        @keydown.esc="cancelCreateClassification"
+        @blur="confirmCreateClassification"
+      />
+    </div>
   </div>
 </template>
 
@@ -552,6 +633,35 @@ function navigateTo(id: string | null) {
 
 .folder-icon {
   font-size: 18px;
+}
+
+.new-classification-item {
+  padding: 14px 0;
+  border-bottom: 1px solid #eee;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #f0f7ff;
+}
+
+.new-classification-input {
+  flex: 1;
+  border: 1px solid #1976d2;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 16px;
+  font-family: inherit;
+  outline: none;
+}
+
+.rename-input {
+  border: 1px solid #1976d2;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  width: 120px;
 }
 
 .classification-name {
