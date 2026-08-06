@@ -1,25 +1,28 @@
+/** 搜索可匹配的全部字段——菜名、食材、标签、收藏夹名、attempt 叙述。 */
+export interface SearchableFields {
+  title: string
+  ingredientNames: string[]
+  tags: string[]
+  collectionNames: string[]
+  attemptNarratives: string[]
+}
+
 /**
- * 判断标题与食材名列表是否匹配搜索词。
+ * 判断菜谱的可搜索字段是否匹配搜索词。
  *
- * 匹配规则：
- * - 子串匹配
- * - 忽略大小写
- * - 忽略搜索词首尾空白
- * - 空搜索词（trim 后为空）始终返回 true——空关键词恢复完整列表
- *
- * 此纯函数供 UI 与领域层共享，确保匹配逻辑一致。
- * 活跃菜谱过滤（deletedAt == null）由 Repository.getRecipes() 保证，
- * 搜索层不重复实现。
+ * 匹配范围：菜名、食材名、标签、收藏夹名、CookingAttempt 叙述。
+ * 匹配规则：子串、忽略大小写、忽略首尾空白。
+ * 空搜索词（trim 后为空）始终返回 true。
  */
-export function matchesQuery(
-  title: string,
-  ingredientNames: string[],
-  query: string,
-): boolean {
+export function matchesQuery(fields: SearchableFields, query: string): boolean {
   const q = query.trim().toLowerCase()
   if (!q) return true
-  if (title.toLowerCase().includes(q)) return true
-  return ingredientNames.some((name) => name.toLowerCase().includes(q))
+  if (fields.title.toLowerCase().includes(q)) return true
+  if (fields.ingredientNames.some((n) => n.toLowerCase().includes(q))) return true
+  if (fields.tags.some((t) => t.toLowerCase().includes(q))) return true
+  if (fields.collectionNames.some((c) => c.toLowerCase().includes(q))) return true
+  if (fields.attemptNarratives.some((n) => n?.toLowerCase().includes(q))) return true
+  return false
 }
 
 /** 排序方向。 */

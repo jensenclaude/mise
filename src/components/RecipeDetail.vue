@@ -123,7 +123,7 @@ async function toggleCollection(colId: string) {
 <template>
   <div class="recipe-detail">
     <div class="detail-header">
-      <button class="btn-back" @click="emit('back')">← 返回列表</button>
+      <button class="btn-back" @click="emit('back')">← 返回</button>
       <div class="header-actions">
         <button class="btn-action" @click="emit('edit', recipe.id)">编辑</button>
         <button class="btn-action btn-delete" @click="emit('delete', recipe.id)">删除</button>

@@ -2,9 +2,11 @@
 import { computed, ref, onMounted, nextTick } from 'vue'
 import { matchesQuery, compareTitles, type SortOrder } from '../domain/search-service'
 import type { RecipeListItem } from './RecipeList.vue'
+import type { Collection } from '../db'
 
 const props = defineProps<{
   items: RecipeListItem[]
+  collections: Collection[]
   searchQuery: string
   sortOrder: SortOrder
 }>()
@@ -16,18 +18,26 @@ const emit = defineEmits<{
   back: []
 }>()
 
-/** 搜索结果——全库匹配菜名+食材，按当前排序方向排列。 */
+/** 搜索结果——全库匹配菜名+食材+标签+收藏夹名，按当前排序方向排列。 */
 const results = computed(() => {
   const q = props.searchQuery
   if (!q.trim()) return []
   return [...props.items]
-    .filter((item) =>
-      matchesQuery(
-        item.version.title,
-        item.version.ingredients.map((ing) => ing.name),
+    .filter((item) => {
+      const collectionNames = props.collections
+        .filter((c) => item.recipe.collectionIds.includes(c.id))
+        .map((c) => c.name)
+      return matchesQuery(
+        {
+          title: item.version.title,
+          ingredientNames: item.version.ingredients.map((ing) => ing.name),
+          tags: item.version.tags,
+          collectionNames,
+          attemptNarratives: [],
+        },
         q,
-      ),
-    )
+      )
+    })
     .sort((a, b) => compareTitles(a.version.title, b.version.title, props.sortOrder))
 })
 

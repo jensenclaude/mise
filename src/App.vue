@@ -464,6 +464,7 @@ async function handleImportFile(event: Event) {
     <SearchView
       v-else-if="view === 'search'"
       :items="listItems"
+      :collections="collections"
       :search-query="searchQuery"
       :sort-order="sortOrder"
       @select="showDetail"
