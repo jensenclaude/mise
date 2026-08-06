@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, nextTick } from 'vue'
-import type { Recipe, RecipeVersion, Classification } from '../db'
+import type { Recipe, RecipeVersion, Classification, Collection } from '../db'
 import type { Repository } from '../domain/repository'
 import { compareTitles, type SortOrder } from '../domain/search-service'
 import {
@@ -9,6 +9,7 @@ import {
   renameClassification,
 } from '../domain/classification-service'
 import { trashClassification } from '../domain/trash-service'
+import { createCollection, renameCollection, deleteCollection } from '../domain/collection-service'
 
 export interface RecipeListItem {
   recipe: Recipe
@@ -18,6 +19,7 @@ export interface RecipeListItem {
 const props = defineProps<{
   items: RecipeListItem[]
   classifications: Classification[]
+  collections: Collection[]
   currentClassificationId: string | null
   repo: Repository
   searchQuery: string
@@ -28,10 +30,12 @@ const emit = defineEmits<{
   select: [recipeId: string]
   createRecipe: [defaultClassificationId: string | null]
   enterClassification: [classificationId: string]
+  enterCollection: [collectionId: string]
   navigate: [classificationId: string | null]
   updateSearchQuery: [value: string]
   updateSortOrder: [value: SortOrder]
   classificationsChanged: []
+  collectionsChanged: []
   renameRecipe: [recipeId: string, newTitle: string]
   deleteRecipe: [recipeId: string]
 }>()
@@ -124,16 +128,26 @@ const displayRecipes = computed<RecipeListItem[]>(() => {
 
 // ── 排序：分类节点与菜谱统一 A→Z 交错排序 ──────────────
 
-/** 混合列表项——分类节点或菜谱项，统一接口：id、name、可重命名、可删除。 */
+/** 混合列表项——收藏夹节点、分类节点或菜谱项，统一接口：id、name、可重命名、可删除。 */
 interface MixedItem {
   id: string
   name: string
-  type: 'classification' | 'recipe'
+  type: 'collection' | 'classification' | 'recipe'
   classification?: Classification
+  collection?: Collection
   item?: RecipeListItem
 }
 
 const mixedList = computed<MixedItem[]>(() => {
+  // 收藏夹节点只在根目录显示
+  const cols: MixedItem[] = props.currentClassificationId === null
+    ? props.collections.map((c) => ({
+        id: c.id,
+        name: c.name,
+        type: 'collection' as const,
+        collection: c,
+      }))
+    : []
   const cats: MixedItem[] = childClassifications.value.map((c) => ({
     id: c.id,
     name: c.name,
@@ -146,7 +160,7 @@ const mixedList = computed<MixedItem[]>(() => {
     type: 'recipe' as const,
     item,
   }))
-  return [...cats, ...recipes].sort((a, b) =>
+  return [...cols, ...cats, ...recipes].sort((a, b) =>
     compareTitles(a.name, b.name, props.sortOrder),
   )
 })
@@ -206,6 +220,9 @@ async function confirmRename() {
   if (item.type === 'classification') {
     await renameClassification(props.repo, id, newName)
     emit('classificationsChanged')
+  } else if (item.type === 'collection') {
+    await renameCollection(props.repo, id, newName)
+    emit('collectionsChanged')
   } else {
     emit('renameRecipe', id, newName)
   }
@@ -236,6 +253,12 @@ async function handleDelete(item: MixedItem) {
       if (props.currentClassificationId === item.id) {
         emit('navigate', null)
       }
+    }
+  } else if (item.type === 'collection') {
+    const msg = `确定删除收藏夹「${item.name}」？收藏夹内的菜谱不会被删除，只是取消关联。`
+    if (window.confirm(msg)) {
+      await deleteCollection(props.repo, item.id)
+      emit('collectionsChanged')
     }
   } else {
     if (window.confirm(`确定删除'${item.name}'？这道菜谱及其制作记录将进入回收站。`)) {
@@ -279,6 +302,41 @@ function cancelCreateClassification() {
 function onCreateKeydown(e: KeyboardEvent) {
   if (e.isComposing) return
   confirmCreateClassification()
+}
+
+// ── 新建收藏夹（内联输入，仅根目录）──────────────────────
+
+const newCollectionName = ref('')
+const isCreatingCollection = ref(false)
+const newCollectionInput = ref<HTMLInputElement | null>(null)
+
+function startCreateCollection() {
+  isCreatingCollection.value = true
+  newCollectionName.value = ''
+  nextTick(() => {
+    newCollectionInput.value?.focus()
+  })
+}
+
+async function confirmCreateCollection() {
+  if (!isCreatingCollection.value) return
+  const name = newCollectionName.value.trim()
+  isCreatingCollection.value = false
+  newCollectionName.value = ''
+  if (name) {
+    await createCollection(props.repo, name)
+    emit('collectionsChanged')
+  }
+}
+
+function cancelCreateCollection() {
+  isCreatingCollection.value = false
+  newCollectionName.value = ''
+}
+
+function onCollectionCreateKeydown(e: KeyboardEvent) {
+  if (e.isComposing) return
+  confirmCreateCollection()
 }
 
 // ── 标签筛选 ─────────────────────────────────────────────
@@ -354,6 +412,13 @@ function navigateTo(id: string | null) {
       <button class="btn-create-sub" @click="startCreateClassification">
         + 新建子分类
       </button>
+      <button
+        v-if="currentClassificationId === null"
+        class="btn-create-sub"
+        @click="startCreateCollection"
+      >
+        + 新建收藏夹
+      </button>
     </div>
 
     <!-- 标签筛选 -->
@@ -384,6 +449,21 @@ function navigateTo(id: string | null) {
       />
     </div>
 
+    <!-- 内联新建收藏夹输入项（仅根目录） -->
+    <div v-if="isCreatingCollection" class="new-classification-item">
+      <span class="folder-icon">⭐</span>
+      <input
+        ref="newCollectionInput"
+        v-model="newCollectionName"
+        type="text"
+        placeholder="输入收藏夹名称…"
+        class="new-classification-input"
+        @keydown.enter="onCollectionCreateKeydown"
+        @keydown.esc="cancelCreateCollection"
+        @blur="confirmCreateCollection"
+      />
+    </div>
+
     <!-- 混合列表 -->
     <p
       v-if="mixedList.length === 0"
@@ -401,11 +481,14 @@ function navigateTo(id: string | null) {
       <li
         v-for="entry in mixedList"
         :key="entry.id"
-        :class="entry.type === 'classification' ? 'classification-item' : 'recipe-item'"
-        @click="entry.type === 'classification' ? enterClassification(entry.id) : emit('select', entry.id)"
+        :class="entry.type === 'recipe' ? 'recipe-item' : 'classification-item'"
+        @click="entry.type === 'classification' ? enterClassification(entry.id) : entry.type === 'collection' ? emit('enterCollection', entry.id) : emit('select', entry.id)"
       >
         <template v-if="entry.type === 'classification'">
           <span class="folder-icon">📁</span>
+        </template>
+        <template v-else-if="entry.type === 'collection'">
+          <span class="folder-icon">⭐</span>
         </template>
 
         <!-- 重命名时显示输入框，否则显示名字 -->
@@ -422,6 +505,7 @@ function navigateTo(id: string | null) {
         />
         <template v-else>
           <span v-if="entry.type === 'classification'" class="classification-name">{{ entry.name }}</span>
+          <span v-else-if="entry.type === 'collection'" class="classification-name">{{ entry.name }}</span>
           <span v-else class="recipe-title">{{ entry.name }}</span>
           <span v-if="entry.type === 'recipe' && entry.item && entry.item.version.tags.length > 0" class="recipe-tags">
             {{ entry.item.version.tags.join(' · ') }}

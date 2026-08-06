@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { Recipe, RecipeVersion, Classification, CookingAttempt, ImageReference } from '../db'
+import type { Recipe, RecipeVersion, Classification, Collection, CookingAttempt, ImageReference } from '../db'
 import { DIFFICULTY_LABELS, type DraftImage } from '../domain/recipe-service'
 import type { Repository } from '../domain/repository'
 import { getImageUrl } from '../image-cache'
+import { addToCollection, removeFromCollection } from '../domain/collection-service'
 import LazyImage from './LazyImage.vue'
 import ImageInput from './ImageInput.vue'
 
@@ -12,6 +13,7 @@ const props = defineProps<{
   recipe: Recipe
   version: RecipeVersion
   classification: Classification | null
+  collections: Collection[]
   attempts: CookingAttempt[]
 }>()
 
@@ -23,6 +25,7 @@ const emit = defineEmits<{
   updateAttemptNarrative: [attemptId: string, narrative: string | null, images?: DraftImage[]]
   deleteAttempt: [attemptId: string]
   previewImage: [url: string]
+  collectionsChanged: []
 }>()
 
 // ── 记一次制作 ───────────────────────────────────────────
@@ -100,6 +103,21 @@ function confirmDelete(attempt: CookingAttempt) {
     emit('deleteAttempt', attempt.id)
   }
 }
+
+// ── 收藏夹切换 ───────────────────────────────────────────
+
+function isInCollection(colId: string): boolean {
+  return props.recipe.collectionIds.includes(colId)
+}
+
+async function toggleCollection(colId: string) {
+  if (isInCollection(colId)) {
+    await removeFromCollection(props.repo, props.recipe.id, colId)
+  } else {
+    await addToCollection(props.repo, props.recipe.id, colId)
+  }
+  emit('collectionsChanged')
+}
 </script>
 
 <template>
@@ -142,6 +160,22 @@ function confirmDelete(attempt: CookingAttempt) {
 
     <div v-if="version.tags.length > 0" class="tag-list">
       <span v-for="tag in version.tags" :key="tag" class="tag-chip">{{ tag }}</span>
+    </div>
+
+    <!-- 收藏夹 -->
+    <div v-if="collections.length > 0" class="collection-section">
+      <span class="collection-label">收藏</span>
+      <div class="collection-chips">
+        <button
+          v-for="col in collections"
+          :key="col.id"
+          class="collection-chip"
+          :class="{ active: isInCollection(col.id) }"
+          @click="toggleCollection(col.id)"
+        >
+          ⭐ {{ col.name }}{{ isInCollection(col.id) ? ' ✓' : '' }}
+        </button>
+      </div>
     </div>
 
     <!-- 食材 -->
@@ -385,6 +419,49 @@ function confirmDelete(attempt: CookingAttempt) {
   padding: 2px 10px;
   border-radius: 12px;
   font-size: 13px;
+}
+
+/* ── 收藏夹 ── */
+.collection-section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.collection-label {
+  font-size: 14px;
+  color: #555;
+  padding-top: 4px;
+}
+
+.collection-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.collection-chip {
+  background: #f5f5f5;
+  color: #555;
+  border: 1px solid #e0e0e0;
+  border-radius: 14px;
+  padding: 4px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.collection-chip:hover {
+  border-color: #1976d2;
+  color: #1976d2;
+}
+
+.collection-chip.active {
+  background: #fff3e0;
+  color: #e65100;
+  border-color: #ffb74d;
 }
 
 .section {

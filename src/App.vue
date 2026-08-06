@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch } from 'vue'
-import { seedDefaults, type Recipe, type RecipeVersion, type Classification, type CookingAttempt } from './db'
+import { seedDefaults, type Recipe, type RecipeVersion, type Classification, type Collection, type CookingAttempt } from './db'
 import { DexieRepository } from './domain/dexie-repository'
 import { createRecipe, updateRecipe, renameRecipe, type RecipeFormData, type DraftImage } from './domain/recipe-service'
 import { recordAttempt, updateAttemptNarrative, listAttempts, deleteAttempt } from './domain/cooking-attempt-service'
@@ -21,6 +21,7 @@ import RecipeForm from './components/RecipeForm.vue'
 import RecipeDetail from './components/RecipeDetail.vue'
 import TrashBin from './components/TrashBin.vue'
 import SearchView from './components/SearchView.vue'
+import CollectionView from './components/CollectionView.vue'
 import ImagePreview from './components/ImagePreview.vue'
 
 const repo = new DexieRepository()
@@ -35,10 +36,11 @@ function openImagePreview(url: string) {
 
 // ── 视图状态 ─────────────────────────────────────────────
 
-type View = 'list' | 'search' | 'create' | 'detail' | 'edit' | 'trash'
+type View = 'list' | 'search' | 'create' | 'detail' | 'edit' | 'trash' | 'collection'
 const view = ref<View>('list')
 const selectedRecipeId = ref<string | null>(null)
 const currentClassificationId = ref<string | null>(null)
+const currentCollectionId = ref<string | null>(null)
 const searchQuery = ref('')
 const sortOrder = ref<SortOrder>('asc')
 const createDefaultClassificationId = ref<string | null>(null)
@@ -48,6 +50,7 @@ const createDefaultClassificationId = ref<string | null>(null)
 const recipes = ref<Recipe[]>([])
 const versions = ref<Map<string, RecipeVersion>>(new Map())
 const classifications = ref<Classification[]>([])
+const collections = ref<Collection[]>([])
 const existingTags = ref<string[]>([])
 const attempts = ref<CookingAttempt[]>([])
 const ready = ref(false)
@@ -77,6 +80,12 @@ const selectedAttempts = computed(() => {
   if (!selectedRecipe.value) return []
   return attempts.value.filter((a) => a.recipeId === selectedRecipe.value!.id)
 })
+
+// ── 当前选中的收藏夹 ─────────────────────────────────────
+
+const currentCollection = computed(() =>
+  collections.value.find((c) => c.id === currentCollectionId.value) ?? null,
+)
 
 // ── 列表数据（recipe + currentVersion 配对）──────────────
 
@@ -122,10 +131,11 @@ const editInitialData = computed<RecipeFormData | null>(() => {
 // ── 数据加载 ─────────────────────────────────────────────
 
 async function loadData() {
-  const [allRecipes, allClassifications, allTags] = await Promise.all([
+  const [allRecipes, allClassifications, allTags, allCollections] = await Promise.all([
     repo.getRecipes(),
     repo.getClassifications(),
     repo.getAllTags(),
+    repo.getCollections(),
   ])
   recipes.value = allRecipes
 
@@ -138,6 +148,7 @@ async function loadData() {
   versions.value = versionMap
 
   classifications.value = allClassifications
+  collections.value = allCollections
   existingTags.value = allTags
 }
 
@@ -165,6 +176,7 @@ onMounted(async () => {
 /** 返回列表视图——根据搜索框状态决定回列表还是搜索视图。 */
 function showList() {
   selectedRecipeId.value = null
+  currentCollectionId.value = null
   view.value = searchQuery.value.trim() ? 'search' : 'list'
 }
 
@@ -176,6 +188,18 @@ function showCreate(defaultClassificationId: string | null = null) {
 /** 进入分类（点分类节点）或跳转（面包屑），null=根目录。 */
 function navigateToClassification(classificationId: string | null) {
   currentClassificationId.value = classificationId
+}
+
+/** 进入收藏夹视图。 */
+function showCollection(collectionId: string) {
+  currentCollectionId.value = collectionId
+  view.value = 'collection'
+}
+
+/** 返回列表——从收藏夹视图返回。 */
+function backToList() {
+  currentCollectionId.value = null
+  view.value = 'list'
 }
 
 function updateSearchQuery(value: string) {
@@ -362,6 +386,7 @@ async function handleImportFile(event: Event) {
     await restoreBackup(repo, backup)
     await loadData()
     currentClassificationId.value = null
+    currentCollectionId.value = null
     searchQuery.value = ''
     showList()
   } catch (e) {
@@ -381,6 +406,7 @@ async function handleImportFile(event: Event) {
       <RecipeList
         :items="listItems"
         :classifications="classifications"
+        :collections="collections"
         :current-classification-id="currentClassificationId"
         :repo="repo"
         :search-query="searchQuery"
@@ -388,10 +414,12 @@ async function handleImportFile(event: Event) {
         @select="showDetail"
         @create-recipe="showCreate"
         @enter-classification="navigateToClassification"
+        @enter-collection="showCollection"
         @navigate="navigateToClassification"
         @update-search-query="updateSearchQuery"
         @update-sort-order="updateSortOrder"
         @classifications-changed="loadData"
+        @collections-changed="loadData"
         @rename-recipe="handleRenameRecipe"
         @delete-recipe="handleDelete"
       />
@@ -441,6 +469,7 @@ async function handleImportFile(event: Event) {
       :recipe="selectedRecipe"
       :version="selectedVersion"
       :classification="selectedClassification"
+      :collections="collections"
       :attempts="selectedAttempts"
       @edit="showEdit"
       @delete="handleDelete"
@@ -449,6 +478,7 @@ async function handleImportFile(event: Event) {
       @update-attempt-narrative="handleUpdateAttemptNarrative"
       @delete-attempt="handleDeleteAttempt"
       @preview-image="openImagePreview"
+      @collections-changed="loadData"
     />
 
     <!-- 编辑视图 -->
@@ -474,6 +504,19 @@ async function handleImportFile(event: Event) {
       @restore-classification="handleRestoreClassification"
       @permanently-delete-classification="handlePermanentlyDeleteClassification"
       @back="showList"
+    />
+
+    <!-- 收藏夹视图 -->
+    <CollectionView
+      v-else-if="view === 'collection' && currentCollection"
+      :collection="currentCollection"
+      :items="listItems"
+      :repo="repo"
+      :sort-order="sortOrder"
+      @select="showDetail"
+      @back="backToList"
+      @collections-changed="loadData"
+      @collection-deleted="backToList"
     />
 
     <!-- 图片预览（全局，Teleport 到 body） -->
