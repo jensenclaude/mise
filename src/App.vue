@@ -21,7 +21,6 @@ import RecipeForm from './components/RecipeForm.vue'
 import RecipeDetail from './components/RecipeDetail.vue'
 import TrashBin from './components/TrashBin.vue'
 import SearchView from './components/SearchView.vue'
-import CollectionView from './components/CollectionView.vue'
 import ImagePreview from './components/ImagePreview.vue'
 
 const repo = new DexieRepository()
@@ -36,11 +35,12 @@ function openImagePreview(url: string) {
 
 // ── 视图状态 ─────────────────────────────────────────────
 
-type View = 'list' | 'search' | 'create' | 'detail' | 'edit' | 'trash' | 'collection'
+type View = 'list' | 'search' | 'create' | 'detail' | 'edit' | 'trash'
 const view = ref<View>('list')
 const selectedRecipeId = ref<string | null>(null)
 const currentClassificationId = ref<string | null>(null)
 const currentCollectionId = ref<string | null>(null)
+const listMode = ref<'classification' | 'collection'>('classification')
 const searchQuery = ref('')
 const sortOrder = ref<SortOrder>('asc')
 const createDefaultClassificationId = ref<string | null>(null)
@@ -80,12 +80,6 @@ const selectedAttempts = computed(() => {
   if (!selectedRecipe.value) return []
   return attempts.value.filter((a) => a.recipeId === selectedRecipe.value!.id)
 })
-
-// ── 当前选中的收藏夹 ─────────────────────────────────────
-
-const currentCollection = computed(() =>
-  collections.value.find((c) => c.id === currentCollectionId.value) ?? null,
-)
 
 // ── 列表数据（recipe + currentVersion 配对）──────────────
 
@@ -173,10 +167,9 @@ onMounted(async () => {
 
 // ── 导航 ─────────────────────────────────────────────────
 
-/** 返回列表视图——根据搜索框状态决定回列表还是搜索视图。 */
+/** 返回列表视图——根据搜索框状态决定回列表还是搜索视图。保留当前分类/收藏夹位置。 */
 function showList() {
   selectedRecipeId.value = null
-  currentCollectionId.value = null
   view.value = searchQuery.value.trim() ? 'search' : 'list'
 }
 
@@ -190,16 +183,20 @@ function navigateToClassification(classificationId: string | null) {
   currentClassificationId.value = classificationId
 }
 
-/** 进入收藏夹视图。 */
-function showCollection(collectionId: string) {
+/** 进入收藏夹详情（收藏夹模式下点收藏夹节点）。 */
+function enterCollectionDetail(collectionId: string) {
   currentCollectionId.value = collectionId
-  view.value = 'collection'
 }
 
-/** 返回列表——从收藏夹视图返回。 */
-function backToList() {
+/** 返回收藏夹根级。 */
+function backToCollectionList() {
   currentCollectionId.value = null
-  view.value = 'list'
+}
+
+/** 切换底部 tab。 */
+function switchTab(mode: 'classification' | 'collection') {
+  listMode.value = mode
+  currentCollectionId.value = null
 }
 
 function updateSearchQuery(value: string) {
@@ -401,20 +398,22 @@ async function handleImportFile(event: Event) {
   <main>
     <p v-if="!ready">加载中…</p>
 
-    <!-- 列表视图（分类目录）-->
+    <!-- 列表视图（分类目录 / 收藏夹）-->
     <div v-else-if="view === 'list'" class="list-wrapper">
       <RecipeList
         :items="listItems"
         :classifications="classifications"
         :collections="collections"
         :current-classification-id="currentClassificationId"
+        :current-collection-id="currentCollectionId"
+        :list-mode="listMode"
         :repo="repo"
         :search-query="searchQuery"
         :sort-order="sortOrder"
         @select="showDetail"
         @create-recipe="showCreate"
         @enter-classification="navigateToClassification"
-        @enter-collection="showCollection"
+        @enter-collection="enterCollectionDetail"
         @navigate="navigateToClassification"
         @update-search-query="updateSearchQuery"
         @update-sort-order="updateSortOrder"
@@ -422,6 +421,7 @@ async function handleImportFile(event: Event) {
         @collections-changed="loadData"
         @rename-recipe="handleRenameRecipe"
         @delete-recipe="handleDelete"
+        @back-from-collection="backToCollectionList"
       />
       <button class="btn-trash-nav" @click="showTrash">回收站</button>
       <div class="backup-bar">
@@ -435,6 +435,23 @@ async function handleImportFile(event: Event) {
           @change="handleImportFile"
         />
       </div>
+      <!-- 底部 tab 栏 -->
+      <nav class="tab-bar">
+        <button
+          class="tab"
+          :class="{ active: listMode === 'classification' }"
+          @click="switchTab('classification')"
+        >
+          分类
+        </button>
+        <button
+          class="tab"
+          :class="{ active: listMode === 'collection' }"
+          @click="switchTab('collection')"
+        >
+          收藏夹
+        </button>
+      </nav>
     </div>
 
     <!-- 搜索视图 -->
@@ -506,19 +523,6 @@ async function handleImportFile(event: Event) {
       @back="showList"
     />
 
-    <!-- 收藏夹视图 -->
-    <CollectionView
-      v-else-if="view === 'collection' && currentCollection"
-      :collection="currentCollection"
-      :items="listItems"
-      :repo="repo"
-      :sort-order="sortOrder"
-      @select="showDetail"
-      @back="backToList"
-      @collections-changed="loadData"
-      @collection-deleted="backToList"
-    />
-
     <!-- 图片预览（全局，Teleport 到 body） -->
     <ImagePreview ref="imagePreview" />
   </main>
@@ -547,7 +551,7 @@ main {
 
 .btn-trash-nav {
   position: fixed;
-  bottom: 24px;
+  bottom: 64px;
   right: 24px;
   background: #757575;
   color: #fff;
@@ -564,7 +568,7 @@ main {
   display: flex;
   gap: 12px;
   margin-top: 24px;
-  padding-bottom: 80px;
+  padding-bottom: 120px;
 }
 
 .btn-backup {
@@ -583,5 +587,34 @@ main {
 
 .import-input {
   display: none;
+}
+
+/* 底部 tab 栏 */
+.tab-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  background: #fff;
+  border-top: 1px solid #e0e0e0;
+  z-index: 10;
+}
+
+.tab {
+  flex: 1;
+  padding: 12px 0;
+  background: none;
+  border: none;
+  font-size: 15px;
+  color: #888;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: center;
+}
+
+.tab.active {
+  color: #1976d2;
+  font-weight: 600;
 }
 </style>

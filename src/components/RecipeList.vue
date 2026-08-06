@@ -16,15 +16,20 @@ export interface RecipeListItem {
   version: RecipeVersion
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   items: RecipeListItem[]
   classifications: Classification[]
   collections: Collection[]
   currentClassificationId: string | null
+  currentCollectionId?: string | null
   repo: Repository
   searchQuery: string
   sortOrder: SortOrder
-}>()
+  listMode?: 'classification' | 'collection'
+}>(), {
+  listMode: 'classification',
+  currentCollectionId: null,
+})
 
 const emit = defineEmits<{
   select: [recipeId: string]
@@ -38,7 +43,17 @@ const emit = defineEmits<{
   collectionsChanged: []
   renameRecipe: [recipeId: string, newTitle: string]
   deleteRecipe: [recipeId: string]
+  backFromCollection: []
 }>()
+
+// ── 模式与当前收藏夹 ─────────────────────────────────────
+
+/** 当前选中的收藏夹对象（仅在 collection 模式 + currentCollectionId 非空时存在）。 */
+const currentCollection = computed(() =>
+  props.currentCollectionId
+    ? props.collections.find((c) => c.id === props.currentCollectionId) ?? null
+    : null,
+)
 
 // ── 面包屑路径 ───────────────────────────────────────────
 
@@ -139,15 +154,40 @@ interface MixedItem {
 }
 
 const mixedList = computed<MixedItem[]>(() => {
-  // 收藏夹节点只在根目录显示
-  const cols: MixedItem[] = props.currentClassificationId === null
-    ? props.collections.map((c) => ({
-        id: c.id,
-        name: c.name,
-        type: 'collection' as const,
-        collection: c,
+  if (props.listMode === 'collection') {
+    // ── 收藏夹模式 ──
+    if (props.currentCollectionId) {
+      // 进入某收藏夹：只显示该收藏夹里的菜谱
+      const recipes: MixedItem[] = props.items
+        .filter((item) => item.recipe.collectionIds.includes(props.currentCollectionId!))
+        .map((item) => ({
+          id: item.recipe.id,
+          name: item.version.title,
+          type: 'recipe' as const,
+          item,
+        }))
+      return recipes.sort((a, b) => compareTitles(a.name, b.name, props.sortOrder))
+    }
+    // 收藏夹根级：收藏夹节点 + 未归任何收藏夹的菜谱
+    const cols: MixedItem[] = props.collections.map((c) => ({
+      id: c.id,
+      name: c.name,
+      type: 'collection' as const,
+      collection: c,
+    }))
+    const recipes: MixedItem[] = props.items
+      .filter((item) => item.recipe.collectionIds.length === 0)
+      .map((item) => ({
+        id: item.recipe.id,
+        name: item.version.title,
+        type: 'recipe' as const,
+        item,
       }))
-    : []
+    return [...cols, ...recipes].sort((a, b) =>
+      compareTitles(a.name, b.name, props.sortOrder),
+    )
+  }
+  // ── 分类模式：只有分类节点 + 菜谱（不含收藏夹节点）──
   const cats: MixedItem[] = childClassifications.value.map((c) => ({
     id: c.id,
     name: c.name,
@@ -160,7 +200,7 @@ const mixedList = computed<MixedItem[]>(() => {
     type: 'recipe' as const,
     item,
   }))
-  return [...cols, ...cats, ...recipes].sort((a, b) =>
+  return [...cats, ...recipes].sort((a, b) =>
     compareTitles(a.name, b.name, props.sortOrder),
   )
 })
@@ -339,6 +379,77 @@ function onCollectionCreateKeydown(e: KeyboardEvent) {
   confirmCreateCollection()
 }
 
+// ── 收藏夹头部 ⋯ 菜单（收藏夹内部视图）────────────────────
+
+const showCollectionHeaderMenu = ref(false)
+
+function toggleCollectionHeaderMenu() {
+  showCollectionHeaderMenu.value = !showCollectionHeaderMenu.value
+}
+
+function closeCollectionHeaderMenu() {
+  showCollectionHeaderMenu.value = false
+}
+
+const isRenamingCollectionHeader = ref(false)
+const collectionHeaderRenameValue = ref('')
+const collectionHeaderRenameInput = ref<HTMLInputElement | null>(null)
+
+function startCollectionHeaderRename() {
+  closeCollectionHeaderMenu()
+  isRenamingCollectionHeader.value = true
+  collectionHeaderRenameValue.value = currentCollection.value?.name ?? ''
+  nextTick(() => {
+    collectionHeaderRenameInput.value?.focus()
+    collectionHeaderRenameInput.value?.select()
+  })
+}
+
+async function confirmCollectionHeaderRename() {
+  if (!isRenamingCollectionHeader.value) return
+  const newName = collectionHeaderRenameValue.value.trim()
+  isRenamingCollectionHeader.value = false
+  collectionHeaderRenameValue.value = ''
+  if (!newName || !currentCollection.value || newName === currentCollection.value.name) return
+  await renameCollection(props.repo, currentCollection.value.id, newName)
+  emit('collectionsChanged')
+}
+
+function cancelCollectionHeaderRename() {
+  isRenamingCollectionHeader.value = false
+  collectionHeaderRenameValue.value = ''
+}
+
+function onCollectionHeaderRenameKeydown(e: KeyboardEvent) {
+  if (e.isComposing) return
+  if (e.key === 'Enter') confirmCollectionHeaderRename()
+  else if (e.key === 'Escape') cancelCollectionHeaderRename()
+}
+
+async function handleDeleteCurrentCollection() {
+  closeCollectionHeaderMenu()
+  if (!currentCollection.value) return
+  const msg = `确定删除收藏夹「${currentCollection.value.name}」？收藏夹内的菜谱不会被删除，只是取消关联。`
+  if (window.confirm(msg)) {
+    await deleteCollection(props.repo, currentCollection.value.id)
+    emit('collectionsChanged')
+    emit('backFromCollection')
+  }
+}
+
+// ── 空状态文案 ───────────────────────────────────────────
+
+const emptyStateMessage = computed(() => {
+  if (selectedTag.value) return '该标签下没有菜谱。'
+  if (props.listMode === 'collection') {
+    if (props.currentCollectionId) return '这个收藏夹还没有菜谱。'
+    return '还没有收藏夹，点「新建收藏夹」开始整理。'
+  }
+  return props.currentClassificationId === null
+    ? '还没有菜谱，点「新建菜谱」开始记录。'
+    : '该分类下还没有内容。'
+})
+
 // ── 标签筛选 ─────────────────────────────────────────────
 
 function toggleTag(tag: string) {
@@ -385,8 +496,8 @@ function navigateTo(id: string | null) {
       </button>
     </div>
 
-    <!-- 面包屑 + ⋯ 菜单 -->
-    <div class="breadcrumb-bar">
+    <!-- 面包屑（分类模式）-->
+    <div v-if="listMode === 'classification'" class="breadcrumb-bar">
       <nav class="breadcrumb">
         <span class="crumb crumb-root" @click="navigateTo(null)">根目录</span>
         <!-- 非最后一段 -->
@@ -404,16 +515,40 @@ function navigateTo(id: string | null) {
       </nav>
     </div>
 
+    <!-- 收藏夹头部（收藏夹模式 + 进入某收藏夹）-->
+    <div v-if="listMode === 'collection' && currentCollection" class="collection-header">
+      <button class="btn-back" @click="emit('backFromCollection')">← 返回</button>
+      <div class="header-title-area">
+        <input
+          v-if="isRenamingCollectionHeader"
+          ref="collectionHeaderRenameInput"
+          v-model="collectionHeaderRenameValue"
+          type="text"
+          class="rename-input"
+          @keydown="onCollectionHeaderRenameKeydown"
+          @blur="confirmCollectionHeaderRename"
+        />
+        <h2 v-else>⭐ {{ currentCollection.name }}</h2>
+      </div>
+      <div class="header-menu-wrapper" @click.stop>
+        <button class="btn-menu" @click="toggleCollectionHeaderMenu">⋯</button>
+        <div v-if="showCollectionHeaderMenu" class="menu-dropdown">
+          <button class="menu-item" @click="startCollectionHeaderRename">重命名</button>
+          <button class="menu-item menu-danger" @click="handleDeleteCurrentCollection">删除收藏夹</button>
+        </div>
+      </div>
+    </div>
+
     <!-- 新建按钮行 -->
     <div class="create-bar">
-      <button class="btn-create" @click="emit('createRecipe', currentClassificationId)">
+      <button class="btn-create" @click="emit('createRecipe', listMode === 'classification' ? currentClassificationId : null)">
         + 新建菜谱
       </button>
-      <button class="btn-create-sub" @click="startCreateClassification">
+      <button v-if="listMode === 'classification'" class="btn-create-sub" @click="startCreateClassification">
         + 新建子分类
       </button>
       <button
-        v-if="currentClassificationId === null"
+        v-if="listMode === 'collection' && !currentCollectionId"
         class="btn-create-sub"
         @click="startCreateCollection"
       >
@@ -421,8 +556,8 @@ function navigateTo(id: string | null) {
       </button>
     </div>
 
-    <!-- 标签筛选 -->
-    <div v-if="subtreeTags.length > 0" class="filter-bar">
+    <!-- 标签筛选（仅分类模式）-->
+    <div v-if="listMode === 'classification' && subtreeTags.length > 0" class="filter-bar">
       <button
         v-for="tag in subtreeTags"
         :key="tag"
@@ -434,8 +569,8 @@ function navigateTo(id: string | null) {
       </button>
     </div>
 
-    <!-- 内联新建子分类输入项（列表顶部，空列表时也能显示） -->
-    <div v-if="isCreatingClassification" class="new-classification-item">
+    <!-- 内联新建子分类输入项（仅分类模式） -->
+    <div v-if="listMode === 'classification' && isCreatingClassification" class="new-classification-item">
       <span class="folder-icon">📁</span>
       <input
         ref="newClassificationInput"
@@ -449,8 +584,8 @@ function navigateTo(id: string | null) {
       />
     </div>
 
-    <!-- 内联新建收藏夹输入项（仅根目录） -->
-    <div v-if="isCreatingCollection" class="new-classification-item">
+    <!-- 内联新建收藏夹输入项（仅收藏夹模式根级） -->
+    <div v-if="listMode === 'collection' && !currentCollectionId && isCreatingCollection" class="new-classification-item">
       <span class="folder-icon">⭐</span>
       <input
         ref="newCollectionInput"
@@ -469,11 +604,7 @@ function navigateTo(id: string | null) {
       v-if="mixedList.length === 0"
       class="empty-state"
     >
-      {{ selectedTag
-        ? '该标签下没有菜谱。'
-        : currentClassificationId === null
-          ? '还没有菜谱，点「新建菜谱」开始记录。'
-          : '该分类下还没有内容。' }}
+      {{ emptyStateMessage }}
     </p>
 
     <ul v-else class="mixed-list">
@@ -530,7 +661,7 @@ function navigateTo(id: string | null) {
 .recipe-list-view {
   max-width: 640px;
   margin: 0 auto;
-  padding: 24px 16px;
+  padding: 24px 16px 72px;
 }
 
 .list-header {
@@ -616,34 +747,58 @@ function navigateTo(id: string | null) {
   color: #bbb;
 }
 
-.menu-wrapper {
+/* 收藏夹头部（进入收藏夹后的 header）*/
+.collection-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.btn-back {
+  background: none;
+  border: none;
+  font-size: 16px;
+  cursor: pointer;
+  color: #666;
+  padding: 4px 8px;
+}
+
+.header-title-area {
+  flex: 1;
+}
+
+.header-title-area h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.header-menu-wrapper {
   position: relative;
 }
 
 .btn-menu {
   background: none;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  padding: 2px 10px;
+  border: none;
   font-size: 18px;
-  color: #666;
+  color: #999;
   cursor: pointer;
+  padding: 0 4px;
   line-height: 1;
 }
 
-.btn-menu.active {
-  background: #f0f0f0;
+.btn-menu:hover {
+  color: #666;
 }
 
 .menu-dropdown {
   position: absolute;
-  top: 100%;
   right: 0;
-  margin-top: 4px;
+  top: 100%;
   background: #fff;
-  border: 1px solid #ddd;
+  border: 1px solid #e0e0e0;
   border-radius: 6px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
   z-index: 20;
   min-width: 120px;
   overflow: hidden;
@@ -780,13 +935,14 @@ function navigateTo(id: string | null) {
 }
 
 .rename-input {
+  width: 100%;
   border: 1px solid #1976d2;
   border-radius: 4px;
-  padding: 2px 6px;
-  font-size: 14px;
+  padding: 4px 8px;
+  font-size: 18px;
   font-family: inherit;
   outline: none;
-  width: 120px;
+  box-sizing: border-box;
 }
 
 /* 项级⋯菜单 */
