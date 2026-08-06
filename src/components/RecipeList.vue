@@ -201,6 +201,12 @@ function cancelRename() {
   renameValue.value = ''
 }
 
+/** Enter 确认重命名——排除 IME 组词时的 Enter。 */
+function onRenameKeydown(e: KeyboardEvent) {
+  if (e.isComposing) return
+  confirmRename()
+}
+
 async function handleDelete() {
   closeMenu()
   if (!props.currentClassificationId) return
@@ -244,6 +250,12 @@ async function confirmCreateClassification() {
 function cancelCreateClassification() {
   isCreatingClassification.value = false
   newClassificationName.value = ''
+}
+
+/** Enter 确认新建——排除 IME 组词时的 Enter。 */
+function onCreateKeydown(e: KeyboardEvent) {
+  if (e.isComposing) return
+  confirmCreateClassification()
 }
 
 // ── 标签筛选 ─────────────────────────────────────────────
@@ -295,22 +307,21 @@ function navigateTo(id: string | null) {
     <!-- 面包屑 + ⋯ 菜单 -->
     <div class="breadcrumb-bar">
       <nav class="breadcrumb">
-        <span class="crumb" @click="navigateTo(null)">根目录</span>
-        <!-- 非最后一段 -->
+        <span class="crumb crumb-root" @click="navigateTo(null)">/</span>
+        <!-- 非最后一段（根 crumb 已是 /，第一段前不再加分隔符） -->
         <template v-for="(c, i) in breadcrumb.slice(0, -1)" :key="c.id">
-          <span class="crumb-sep">/</span>
           <span class="crumb" @click="navigateTo(c.id)">{{ c.name }}</span>
+          <span class="crumb-sep">/</span>
         </template>
         <!-- 最后一段：重命名时显示输入框，否则显示 span -->
         <template v-if="breadcrumb.length > 0">
-          <span class="crumb-sep">/</span>
           <input
             v-if="isRenaming"
             ref="renameInputEl"
             v-model="renameValue"
             type="text"
             class="rename-input"
-            @keydown.enter="confirmRename"
+            @keydown.enter="onRenameKeydown"
             @keydown.esc="cancelRename"
             @blur="confirmRename"
           />
@@ -351,6 +362,21 @@ function navigateTo(id: string | null) {
       </button>
     </div>
 
+    <!-- 内联新建子分类输入项（列表顶部，空列表时也能显示） -->
+    <div v-if="isCreatingClassification" class="new-classification-item">
+      <span class="folder-icon">📁</span>
+      <input
+        ref="newClassificationInput"
+        v-model="newClassificationName"
+        type="text"
+        placeholder="输入分类名称…"
+        class="new-classification-input"
+        @keydown.enter="onCreateKeydown"
+        @keydown.esc="cancelCreateClassification"
+        @blur="confirmCreateClassification"
+      />
+    </div>
+
     <!-- 混合列表 -->
     <p
       v-if="mixedList.length === 0"
@@ -384,20 +410,6 @@ function navigateTo(id: string | null) {
       </li>
     </ul>
 
-    <!-- 内联新建子分类输入项（独立于列表，空列表时也能显示） -->
-    <div v-if="isCreatingClassification" class="new-classification-item">
-      <span class="folder-icon">📁</span>
-      <input
-        ref="newClassificationInput"
-        v-model="newClassificationName"
-        type="text"
-        placeholder="输入分类名称…"
-        class="new-classification-input"
-        @keydown.enter="confirmCreateClassification"
-        @keydown.esc="cancelCreateClassification"
-        @blur="confirmCreateClassification"
-      />
-    </div>
   </div>
 </template>
 
