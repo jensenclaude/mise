@@ -765,8 +765,8 @@ function navigateTo(id: string | null) {
   border-bottom: 1px solid #eee;
   cursor: pointer;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 8px;
 }
 
 .recipe-item:hover {
