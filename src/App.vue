@@ -173,10 +173,7 @@ function showCreate(defaultClassificationId: string | null = null) {
   view.value = 'create'
 }
 
-function enterClassification(classificationId: string) {
-  currentClassificationId.value = classificationId
-}
-
+/** 进入分类（点分类节点）或跳转（面包屑），null=根目录。 */
 function navigateToClassification(classificationId: string | null) {
   currentClassificationId.value = classificationId
 }
@@ -383,7 +380,7 @@ async function handleImportFile(event: Event) {
         :sort-order="sortOrder"
         @select="showDetail"
         @create-recipe="showCreate"
-        @enter-classification="enterClassification"
+        @enter-classification="navigateToClassification"
         @navigate="navigateToClassification"
         @update-search-query="updateSearchQuery"
         @update-sort-order="updateSortOrder"

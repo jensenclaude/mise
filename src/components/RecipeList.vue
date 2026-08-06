@@ -8,6 +8,7 @@ import {
   createSubClassification,
   renameClassification,
 } from '../domain/classification-service'
+import { trashClassification } from '../domain/trash-service'
 
 export interface RecipeListItem {
   recipe: Recipe
@@ -119,18 +120,28 @@ const displayRecipes = computed<RecipeListItem[]>(() => {
   return directRecipes.value
 })
 
-// ── 排序 ─────────────────────────────────────────────────
+// ── 排序：分类节点与菜谱统一 A→Z 交错排序 ──────────────
 
-const sortedClassifications = computed<Classification[]>(() => {
-  return [...childClassifications.value].sort((a, b) =>
-    compareTitles(a.name, b.name, props.sortOrder),
-  )
-})
+/** 混合列表项——分类节点或菜谱项，统一按名字排序。 */
+type MixedItem =
+  | { type: 'classification'; classification: Classification }
+  | { type: 'recipe'; item: RecipeListItem }
 
-const sortedRecipes = computed<RecipeListItem[]>(() => {
-  return [...displayRecipes.value].sort((a, b) =>
-    compareTitles(a.version.title, b.version.title, props.sortOrder),
-  )
+const mixedList = computed<MixedItem[]>(() => {
+  const cats: MixedItem[] = childClassifications.value.map((c) => ({
+    type: 'classification' as const,
+    classification: c,
+  }))
+  const recipes: MixedItem[] = displayRecipes.value.map((item) => ({
+    type: 'recipe' as const,
+    item,
+  }))
+  // 统一按名字 A→Z 排序（分类用 name，菜谱用 title）
+  return [...cats, ...recipes].sort((a, b) => {
+    const nameA = a.type === 'classification' ? a.classification.name : a.item.version.title
+    const nameB = b.type === 'classification' ? b.classification.name : b.item.version.title
+    return compareTitles(nameA, nameB, props.sortOrder)
+  })
 })
 
 // ── 搜索框 ───────────────────────────────────────────────
@@ -171,7 +182,7 @@ async function handleDelete() {
   const { subClassifications, recipes } = await countSubtree(props.repo, cat.id)
   const msg = `删除'${cat.name}'将同时删除其下 ${subClassifications} 个子分类和 ${recipes} 道菜谱（含制作记录），全部进入回收站可恢复。`
   if (window.confirm(msg)) {
-    await props.repo.softDeleteClassification(cat.id)
+    await trashClassification(props.repo, cat.id)
     emit('classificationsChanged')
     emit('navigate', null)
   }
@@ -274,7 +285,7 @@ function navigateTo(id: string | null) {
 
     <!-- 混合列表 -->
     <p
-      v-if="sortedClassifications.length === 0 && sortedRecipes.length === 0"
+      v-if="mixedList.length === 0"
       class="empty-state"
     >
       {{ selectedTag
@@ -285,31 +296,23 @@ function navigateTo(id: string | null) {
     </p>
 
     <ul v-else class="mixed-list">
-      <!-- 子分类节点（在前） -->
+      <!-- 统一 A→Z 排序的混合列表：分类节点与菜谱交错 -->
       <li
-        v-for="c in sortedClassifications"
-        :key="c.id"
-        class="classification-item"
-        @click="enterClassification(c.id)"
+        v-for="entry in mixedList"
+        :key="entry.type === 'classification' ? entry.classification.id : entry.item.recipe.id"
+        :class="entry.type === 'classification' ? 'classification-item' : 'recipe-item'"
+        @click="entry.type === 'classification' ? enterClassification(entry.classification.id) : emit('select', entry.item.recipe.id)"
       >
-        <span class="folder-icon">📁</span>
-        <span class="classification-name">{{ c.name }}</span>
-      </li>
-
-      <!-- 分隔线（两类都有时） -->
-      <li v-if="sortedClassifications.length > 0 && sortedRecipes.length > 0" class="list-divider"></li>
-
-      <!-- 菜谱项（在后） -->
-      <li
-        v-for="item in sortedRecipes"
-        :key="item.recipe.id"
-        class="recipe-item"
-        @click="emit('select', item.recipe.id)"
-      >
-        <span class="recipe-title">{{ item.version.title }}</span>
-        <span v-if="item.version.tags.length > 0" class="recipe-tags">
-          {{ item.version.tags.join(' · ') }}
-        </span>
+        <template v-if="entry.type === 'classification'">
+          <span class="folder-icon">📁</span>
+          <span class="classification-name">{{ entry.classification.name }}</span>
+        </template>
+        <template v-else>
+          <span class="recipe-title">{{ entry.item.version.title }}</span>
+          <span v-if="entry.item.version.tags.length > 0" class="recipe-tags">
+            {{ entry.item.version.tags.join(' · ') }}
+          </span>
+        </template>
       </li>
     </ul>
   </div>
