@@ -330,14 +330,15 @@ function navigateTo(id: string | null) {
     <!-- 面包屑 + ⋯ 菜单 -->
     <div class="breadcrumb-bar">
       <nav class="breadcrumb">
-        <span class="crumb crumb-root" @click="navigateTo(null)">/</span>
-        <!-- 非最后一段（根 crumb 已是 /，第一段前不再加分隔符） -->
+        <span class="crumb crumb-root" @click="navigateTo(null)">根目录</span>
+        <!-- 非最后一段 -->
         <template v-for="(c, i) in breadcrumb.slice(0, -1)" :key="c.id">
-          <span class="crumb" @click="navigateTo(c.id)">{{ c.name }}</span>
           <span class="crumb-sep">/</span>
+          <span class="crumb" @click="navigateTo(c.id)">{{ c.name }}</span>
         </template>
         <!-- 最后一段 -->
         <template v-if="breadcrumb.length > 0">
+          <span class="crumb-sep">/</span>
           <span class="crumb" @click="navigateTo(breadcrumb[breadcrumb.length - 1].id)">
             {{ breadcrumb[breadcrumb.length - 1].name }}
           </span>
