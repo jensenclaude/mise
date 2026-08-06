@@ -38,6 +38,7 @@ function openImagePreview(url: string) {
 type View = 'list' | 'search' | 'create' | 'detail' | 'edit' | 'trash'
 const view = ref<View>('list')
 const selectedRecipeId = ref<string | null>(null)
+const previousView = ref<'list' | 'search'>('list') // 进详情前的视图，返回时恢复
 const currentClassificationId = ref<string | null>(null)
 const currentCollectionId = ref<string | null>(null)
 const listMode = ref<'classification' | 'collection'>('classification')
@@ -167,10 +168,10 @@ onMounted(async () => {
 
 // ── 导航 ─────────────────────────────────────────────────
 
-/** 返回列表视图。保留当前分类/收藏夹位置。 */
+/** 返回进详情前的视图（list 或 search）。保留当前分类/收藏夹位置。 */
 function showList() {
   selectedRecipeId.value = null
-  view.value = 'list'
+  view.value = previousView.value
 }
 
 function showCreate(defaultClassificationId: string | null = null) {
@@ -209,17 +210,22 @@ function updateSortOrder(value: SortOrder) {
 
 function clearSearch() {
   searchQuery.value = ''
+  previousView.value = 'list'
   view.value = 'list'
 }
 
 /** 点击搜索框时进入搜索视图——不等输入第一个字符，避免 IME 被截断。 */
 function enterSearch() {
   if (view.value === 'list') {
+    previousView.value = 'search'
     view.value = 'search'
   }
 }
 
 async function showDetail(recipeId: string) {
+  if (view.value === 'list' || view.value === 'search') {
+    previousView.value = view.value
+  }
   selectedRecipeId.value = recipeId
   view.value = 'detail'
   await loadAttempts(recipeId)

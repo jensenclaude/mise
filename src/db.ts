@@ -115,34 +115,7 @@ export const db = new MiSEDatabase()
 
 // ── 默认数据初始化 ─────────────────────────────────────────
 
-const DEFAULT_CLASSIFICATIONS = [
-  '家常菜', '肉类', '汤类', '主食', '饮品', '西点',
-]
-
-const DEFAULT_COLLECTION: Omit<Collection, 'id'> = {
-  name: '我的最爱',
-  isDefault: true,
-}
-
-/** 首次启动时填入默认分类与默认收藏夹。幂等，已存在则跳过。 */
+/** 首次启动时无需填入任何预设数据——用户自行创建分类与收藏夹。 */
 export async function seedDefaults(): Promise<void> {
-  const existingCats = await db.classifications.count()
-  if (existingCats === 0) {
-    await db.classifications.bulkAdd(
-      DEFAULT_CLASSIFICATIONS.map((name) => ({
-        id: crypto.randomUUID(),
-        name,
-        parentId: null,
-        deletedAt: null,
-      })),
-    )
-  }
-
-  const existingDefault = await db.collections.where('isDefault').equals(1 as any).count()
-  if (existingDefault === 0) {
-    await db.collections.add({
-      id: crypto.randomUUID(),
-      ...DEFAULT_COLLECTION,
-    })
-  }
+  // 无预设
 }

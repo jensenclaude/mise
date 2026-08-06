@@ -308,7 +308,7 @@ async function handleDelete(item: MixedItem) {
   }
 }
 
-// ── 新建子分类（内联输入）────────────────────────────────
+// ── 新建分类（内联输入）────────────────────────────────
 
 const newClassificationName = ref('')
 const isCreatingClassification = ref(false)
@@ -547,7 +547,7 @@ function navigateTo(id: string | null) {
         + 新建菜谱
       </button>
       <button v-if="listMode === 'classification'" class="btn-create-sub" @click="startCreateClassification">
-        + 新建子分类
+        + 新建分类
       </button>
       <button
         v-if="listMode === 'collection' && !currentCollectionId"
@@ -571,7 +571,7 @@ function navigateTo(id: string | null) {
       </button>
     </div>
 
-    <!-- 内联新建子分类输入项（仅分类模式） -->
+    <!-- 内联新建分类输入项（仅分类模式） -->
     <div v-if="listMode === 'classification' && isCreatingClassification" class="new-classification-item">
       <span class="folder-icon">📁</span>
       <input
