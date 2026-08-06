@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, onMounted, nextTick } from 'vue'
 import { matchesQuery, compareTitles, type SortOrder } from '../domain/search-service'
 import type { RecipeListItem } from './RecipeList.vue'
 
@@ -34,6 +34,14 @@ const results = computed(() => {
 function onInput(e: Event) {
   emit('updateSearchQuery', (e.target as HTMLInputElement).value)
 }
+
+const searchInput = ref<HTMLInputElement | null>(null)
+
+onMounted(() => {
+  nextTick(() => {
+    searchInput.value?.focus()
+  })
+})
 </script>
 
 <template>
@@ -46,11 +54,11 @@ function onInput(e: Event) {
     <!-- 搜索框 + 排序 -->
     <div class="search-bar">
       <input
+        ref="searchInput"
         :value="searchQuery"
         type="search"
         placeholder="按菜名或食材搜索…"
         class="search-input"
-        autofocus
         @input="onInput"
       />
       <button
