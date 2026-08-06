@@ -606,11 +606,16 @@ main {
   padding: 12px 0;
   background: none;
   border: none;
+  border-right: 1px solid #d0d0d0;
   font-size: 15px;
   color: #888;
   cursor: pointer;
   font-family: inherit;
   text-align: center;
+}
+
+.tab:last-child {
+  border-right: none;
 }
 
 .tab.active {
