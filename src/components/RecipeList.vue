@@ -32,6 +32,8 @@ const emit = defineEmits<{
   updateSearchQuery: [value: string]
   updateSortOrder: [value: SortOrder]
   classificationsChanged: []
+  renameRecipe: [recipeId: string, newTitle: string]
+  deleteRecipe: [recipeId: string]
 }>()
 
 // ── 面包屑路径 ───────────────────────────────────────────
@@ -122,26 +124,31 @@ const displayRecipes = computed<RecipeListItem[]>(() => {
 
 // ── 排序：分类节点与菜谱统一 A→Z 交错排序 ──────────────
 
-/** 混合列表项——分类节点或菜谱项，统一按名字排序。 */
-type MixedItem =
-  | { type: 'classification'; classification: Classification }
-  | { type: 'recipe'; item: RecipeListItem }
+/** 混合列表项——分类节点或菜谱项，统一接口：id、name、可重命名、可删除。 */
+interface MixedItem {
+  id: string
+  name: string
+  type: 'classification' | 'recipe'
+  classification?: Classification
+  item?: RecipeListItem
+}
 
 const mixedList = computed<MixedItem[]>(() => {
   const cats: MixedItem[] = childClassifications.value.map((c) => ({
+    id: c.id,
+    name: c.name,
     type: 'classification' as const,
     classification: c,
   }))
   const recipes: MixedItem[] = displayRecipes.value.map((item) => ({
+    id: item.recipe.id,
+    name: item.version.title,
     type: 'recipe' as const,
     item,
   }))
-  // 统一按名字 A→Z 排序（分类用 name，菜谱用 title）
-  return [...cats, ...recipes].sort((a, b) => {
-    const nameA = a.type === 'classification' ? a.classification.name : a.item.version.title
-    const nameB = b.type === 'classification' ? b.classification.name : b.item.version.title
-    return compareTitles(nameA, nameB, props.sortOrder)
-  })
+  return [...cats, ...recipes].sort((a, b) =>
+    compareTitles(a.name, b.name, props.sortOrder),
+  )
 })
 
 // ── 搜索框 ───────────────────────────────────────────────
@@ -150,31 +157,33 @@ function onSearchInput(e: Event) {
   emit('updateSearchQuery', (e.target as HTMLInputElement).value)
 }
 
-// ── ⋯ 菜单 ───────────────────────────────────────────────
+// ── 项级 ⋯ 菜单 ─────────────────────────────────────────
 
-const showMenu = ref(false)
+const openMenuId = ref<string | null>(null)
 
-function toggleMenu() {
-  showMenu.value = !showMenu.value
+function toggleItemMenu(id: string) {
+  openMenuId.value = openMenuId.value === id ? null : id
 }
 
-function closeMenu() {
-  showMenu.value = false
+function closeItemMenu() {
+  openMenuId.value = null
 }
 
-// ── 重命名（内联编辑面包屑分类名）────────────────────────
+// ── 项级重命名（内联编辑列表项名）────────────────────────
 
-const isRenaming = ref(false)
+const renamingItemId = ref<string | null>(null)
 const renameValue = ref('')
 const renameInputEl = ref<HTMLInputElement | null>(null)
 
-function startRename() {
-  closeMenu()
-  if (!props.currentClassificationId) return
-  const cat = props.classifications.find((c) => c.id === props.currentClassificationId)
-  if (!cat) return
-  isRenaming.value = true
-  renameValue.value = cat.name
+/** 函数 ref——v-for 内 ref 是数组，用函数 ref 取第一个元素。 */
+function setRenameInput(el: Element | { focus: () => void } | any) {
+  renameInputEl.value = Array.isArray(el) ? el[0] : el
+}
+
+function startRename(item: MixedItem) {
+  closeItemMenu()
+  renamingItemId.value = item.id
+  renameValue.value = item.name
   nextTick(() => {
     renameInputEl.value?.focus()
     renameInputEl.value?.select()
@@ -182,22 +191,28 @@ function startRename() {
 }
 
 async function confirmRename() {
-  if (!isRenaming.value) return
+  if (!renamingItemId.value) return
   const newName = renameValue.value.trim()
-  isRenaming.value = false
+  const id = renamingItemId.value
+  renamingItemId.value = null
   renameValue.value = ''
-  if (!props.currentClassificationId) return
-  const cat = props.classifications.find((c) => c.id === props.currentClassificationId)
-  if (!cat) return
-  // 空输入或未改名 → 还原，不提交
-  if (newName && newName !== cat.name) {
-    await renameClassification(props.repo, cat.id, newName)
+  if (!newName) return // 空输入取消
+
+  // 找到对应项，按类型调不同操作
+  const item = mixedList.value.find((m) => m.id === id)
+  if (!item) return
+  if (newName === item.name) return // 未改名
+
+  if (item.type === 'classification') {
+    await renameClassification(props.repo, id, newName)
     emit('classificationsChanged')
+  } else {
+    emit('renameRecipe', id, newName)
   }
 }
 
 function cancelRename() {
-  isRenaming.value = false
+  renamingItemId.value = null
   renameValue.value = ''
 }
 
@@ -207,17 +222,25 @@ function onRenameKeydown(e: KeyboardEvent) {
   confirmRename()
 }
 
-async function handleDelete() {
-  closeMenu()
-  if (!props.currentClassificationId) return
-  const cat = props.classifications.find((c) => c.id === props.currentClassificationId)
-  if (!cat) return
-  const { subClassifications, recipes } = await countSubtree(props.repo, cat.id)
-  const msg = `删除'${cat.name}'将同时删除其下 ${subClassifications} 个子分类和 ${recipes} 道菜谱（含制作记录），全部进入回收站可恢复。`
-  if (window.confirm(msg)) {
-    await trashClassification(props.repo, cat.id)
-    emit('classificationsChanged')
-    emit('navigate', null)
+// ── 项级删除 ─────────────────────────────────────────────
+
+async function handleDelete(item: MixedItem) {
+  closeItemMenu()
+  if (item.type === 'classification') {
+    const { subClassifications, recipes } = await countSubtree(props.repo, item.id)
+    const msg = `删除'${item.name}'将同时删除其下 ${subClassifications} 个子分类和 ${recipes} 道菜谱（含制作记录），全部进入回收站可恢复。`
+    if (window.confirm(msg)) {
+      await trashClassification(props.repo, item.id)
+      emit('classificationsChanged')
+      // 如果删的是当前分类，回根目录
+      if (props.currentClassificationId === item.id) {
+        emit('navigate', null)
+      }
+    }
+  } else {
+    if (window.confirm(`确定删除'${item.name}'？这道菜谱及其制作记录将进入回收站。`)) {
+      emit('deleteRecipe', item.id)
+    }
   }
 }
 
@@ -267,13 +290,13 @@ function toggleTag(tag: string) {
 /** 切换分类时清除标签筛选 + 关闭⋯菜单。 */
 function enterClassification(id: string) {
   selectedTag.value = null
-  closeMenu()
+  closeItemMenu()
   emit('enterClassification', id)
 }
 
 function navigateTo(id: string | null) {
   selectedTag.value = null
-  closeMenu()
+  closeItemMenu()
   emit('navigate', id)
 }
 </script>
@@ -313,30 +336,13 @@ function navigateTo(id: string | null) {
           <span class="crumb" @click="navigateTo(c.id)">{{ c.name }}</span>
           <span class="crumb-sep">/</span>
         </template>
-        <!-- 最后一段：重命名时显示输入框，否则显示 span -->
+        <!-- 最后一段 -->
         <template v-if="breadcrumb.length > 0">
-          <input
-            v-if="isRenaming"
-            ref="renameInputEl"
-            v-model="renameValue"
-            type="text"
-            class="rename-input"
-            @keydown.enter="onRenameKeydown"
-            @keydown.esc="cancelRename"
-            @blur="confirmRename"
-          />
-          <span v-else class="crumb" @click="navigateTo(breadcrumb[breadcrumb.length - 1].id)">
+          <span class="crumb" @click="navigateTo(breadcrumb[breadcrumb.length - 1].id)">
             {{ breadcrumb[breadcrumb.length - 1].name }}
           </span>
         </template>
       </nav>
-      <div v-if="currentClassificationId" class="menu-wrapper">
-        <button class="btn-menu" :class="{ active: showMenu }" @click="toggleMenu">⋯</button>
-        <div v-if="showMenu" class="menu-dropdown">
-          <button class="menu-item" @click="startRename">重命名</button>
-          <button class="menu-item menu-danger" @click="handleDelete">删除分类</button>
-        </div>
-      </div>
     </div>
 
     <!-- 新建按钮行 -->
@@ -390,23 +396,45 @@ function navigateTo(id: string | null) {
     </p>
 
     <ul v-else class="mixed-list">
-      <!-- 统一 A→Z 排序的混合列表：分类节点与菜谱交错 -->
+      <!-- 统一 A→Z 排序的混合列表：分类节点与菜谱交错，每项右侧有⋯菜单 -->
       <li
         v-for="entry in mixedList"
-        :key="entry.type === 'classification' ? entry.classification.id : entry.item.recipe.id"
+        :key="entry.id"
         :class="entry.type === 'classification' ? 'classification-item' : 'recipe-item'"
-        @click="entry.type === 'classification' ? enterClassification(entry.classification.id) : emit('select', entry.item.recipe.id)"
+        @click="entry.type === 'classification' ? enterClassification(entry.id) : emit('select', entry.id)"
       >
         <template v-if="entry.type === 'classification'">
           <span class="folder-icon">📁</span>
-          <span class="classification-name">{{ entry.classification.name }}</span>
         </template>
+
+        <!-- 重命名时显示输入框，否则显示名字 -->
+        <input
+          v-if="renamingItemId === entry.id"
+          :ref="setRenameInput"
+          v-model="renameValue"
+          type="text"
+          class="item-rename-input"
+          @click.stop
+          @keydown.enter="onRenameKeydown"
+          @keydown.esc="cancelRename"
+          @blur="confirmRename"
+        />
         <template v-else>
-          <span class="recipe-title">{{ entry.item.version.title }}</span>
-          <span v-if="entry.item.version.tags.length > 0" class="recipe-tags">
+          <span v-if="entry.type === 'classification'" class="classification-name">{{ entry.name }}</span>
+          <span v-else class="recipe-title">{{ entry.name }}</span>
+          <span v-if="entry.type === 'recipe' && entry.item && entry.item.version.tags.length > 0" class="recipe-tags">
             {{ entry.item.version.tags.join(' · ') }}
           </span>
         </template>
+
+        <!-- 项级⋯菜单 -->
+        <div v-if="renamingItemId !== entry.id" class="item-menu-wrapper" @click.stop>
+          <button class="btn-item-menu" @click="toggleItemMenu(entry.id)">⋯</button>
+          <div v-if="openMenuId === entry.id" class="item-menu-dropdown">
+            <button class="menu-item" @click="startRename(entry)">重命名</button>
+            <button class="menu-item menu-danger" @click="handleDelete(entry)">删除</button>
+          </div>
+        </div>
       </li>
     </ul>
 
@@ -674,6 +702,48 @@ function navigateTo(id: string | null) {
   font-family: inherit;
   outline: none;
   width: 120px;
+}
+
+/* 项级⋯菜单 */
+.item-menu-wrapper {
+  margin-left: auto;
+  position: relative;
+}
+
+.btn-item-menu {
+  background: none;
+  border: none;
+  font-size: 18px;
+  color: #999;
+  cursor: pointer;
+  padding: 0 4px;
+  line-height: 1;
+}
+
+.btn-item-menu:hover {
+  color: #666;
+}
+
+.item-menu-dropdown {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+  z-index: 10;
+  min-width: 100px;
+}
+
+.item-rename-input {
+  border: 1px solid #1976d2;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 16px;
+  font-family: inherit;
+  outline: none;
+  flex: 1;
 }
 
 .classification-name {

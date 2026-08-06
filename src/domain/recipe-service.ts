@@ -263,3 +263,23 @@ export async function getCurrentVersion(
 ): Promise<RecipeVersion | undefined> {
   return repo.getVersion(recipe.currentVersionId)
 }
+
+/**
+ * 重命名一道菜——改当前版本的 title，不动其他字段。
+ * title 在 RecipeVersion 上（菜名是版本内容的一部分，见 CONTEXT.md）。
+ */
+export async function renameRecipe(
+  repo: Repository,
+  recipeId: string,
+  newTitle: string,
+): Promise<void> {
+  const recipe = await repo.getRecipe(recipeId)
+  if (!recipe) throw new Error(`菜谱不存在: ${recipeId}`)
+  const version = await repo.getVersion(recipe.currentVersionId)
+  if (!version) throw new Error(`版本不存在: ${recipe.currentVersionId}`)
+  await repo.putVersion({
+    ...version,
+    title: newTitle,
+    updatedAt: new Date().toISOString(),
+  })
+}

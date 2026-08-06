@@ -2,7 +2,7 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import { seedDefaults, type Recipe, type RecipeVersion, type Classification, type CookingAttempt } from './db'
 import { DexieRepository } from './domain/dexie-repository'
-import { createRecipe, updateRecipe, type RecipeFormData, type DraftImage } from './domain/recipe-service'
+import { createRecipe, updateRecipe, renameRecipe, type RecipeFormData, type DraftImage } from './domain/recipe-service'
 import { recordAttempt, updateAttemptNarrative, listAttempts, deleteAttempt } from './domain/cooking-attempt-service'
 import {
   listTrash,
@@ -254,6 +254,13 @@ async function handleDelete(recipeId: string) {
   showList()
 }
 
+// ── 重命名菜谱（列表项内联重命名）─────────────────────────
+
+async function handleRenameRecipe(recipeId: string, newTitle: string) {
+  await renameRecipe(repo, recipeId, newTitle)
+  await loadData()
+}
+
 // ── 回收站 ───────────────────────────────────────────────
 
 async function loadTrash() {
@@ -385,6 +392,8 @@ async function handleImportFile(event: Event) {
         @update-search-query="updateSearchQuery"
         @update-sort-order="updateSortOrder"
         @classifications-changed="loadData"
+        @rename-recipe="handleRenameRecipe"
+        @delete-recipe="handleDelete"
       />
       <button class="btn-trash-nav" @click="showTrash">回收站</button>
       <div class="backup-bar">
