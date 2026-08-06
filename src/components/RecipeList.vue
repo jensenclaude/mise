@@ -204,14 +204,16 @@ function toggleTag(tag: string) {
   selectedTag.value = selectedTag.value === tag ? null : tag
 }
 
-/** 切换分类时清除标签筛选。 */
+/** 切换分类时清除标签筛选 + 关闭⋯菜单。 */
 function enterClassification(id: string) {
   selectedTag.value = null
+  closeMenu()
   emit('enterClassification', id)
 }
 
 function navigateTo(id: string | null) {
   selectedTag.value = null
+  closeMenu()
   emit('navigate', id)
 }
 </script>
