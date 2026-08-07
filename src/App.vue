@@ -287,13 +287,17 @@ function showEdit() {
 // ── 创建菜谱 ─────────────────────────────────────────────
 
 async function handleCreate(data: RecipeFormData) {
-  const collectionIds = createDefaultCollectionId.value ? [createDefaultCollectionId.value] : []
-  const { recipe } = await createRecipe(repo, data, collectionIds)
-  // 刷新数据
-  await loadData()
-  selectedRecipeId.value = recipe.id
-  view.value = 'detail'
-  await loadAttempts(recipe.id)
+  try {
+    const collectionIds = createDefaultCollectionId.value ? [createDefaultCollectionId.value] : []
+    const { recipe } = await createRecipe(repo, data, collectionIds)
+    // 刷新数据
+    await loadData()
+    selectedRecipeId.value = recipe.id
+    view.value = 'detail'
+    await loadAttempts(recipe.id)
+  } catch (e) {
+    await showAlert('新建菜谱失败：' + (e instanceof Error ? e.message : String(e)))
+  }
 }
 
 // ── 编辑手动保存 ─────────────────────────────────────────

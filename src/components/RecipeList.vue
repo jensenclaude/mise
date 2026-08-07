@@ -10,7 +10,7 @@ import {
 } from '../domain/classification-service'
 import { trashClassification } from '../domain/trash-service'
 import { createCollection, renameCollection, deleteCollection } from '../domain/collection-service'
-import { showConfirm } from '../composables/useDialog'
+import { showConfirm, showAlert } from '../composables/useDialog'
 import LazyImage from './LazyImage.vue'
 import { DIFFICULTY_LABELS } from '../domain/recipe-service'
 
@@ -373,8 +373,12 @@ async function confirmCreateClassification() {
   isCreatingClassification.value = false
   newClassificationName.value = ''
   if (name) {
-    await createSubClassification(props.repo, name, props.currentClassificationId)
-    emit('classificationsChanged')
+    try {
+      await createSubClassification(props.repo, name, props.currentClassificationId)
+      emit('classificationsChanged')
+    } catch (e) {
+      await showAlert('新建分类失败：' + (e instanceof Error ? e.message : String(e)))
+    }
   }
 }
 
@@ -409,8 +413,12 @@ async function confirmCreateCollection() {
   isCreatingCollection.value = false
   newCollectionName.value = ''
   if (name) {
-    await createCollection(props.repo, name)
-    emit('collectionsChanged')
+    try {
+      await createCollection(props.repo, name)
+      emit('collectionsChanged')
+    } catch (e) {
+      await showAlert('新建收藏夹失败：' + (e instanceof Error ? e.message : String(e)))
+    }
   }
 }
 

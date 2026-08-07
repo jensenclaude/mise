@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { processImage } from '../image-pipeline'
+import { generateId } from '../domain/utils'
 import type { ImageKind } from '../domain/image-utils'
 import type { DraftImage } from '../domain/recipe-service'
 
@@ -27,7 +28,7 @@ async function onFileChange(e: Event) {
   try {
     const webpBlob = await processImage(file, props.kind)
     const draft: DraftImage = {
-      id: crypto.randomUUID(),
+      id: generateId(),
       newBlob: webpBlob,
       previewUrl: URL.createObjectURL(webpBlob),
     }
