@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import type { Recipe, RecipeVersion, Classification, Collection } from '../db'
 import type { Repository } from '../domain/repository'
 import { compareTitles, type SortOrder } from '../domain/search-service'
@@ -234,6 +234,10 @@ function toggleItemMenu(id: string) {
 function closeItemMenu() {
   openMenuId.value = null
 }
+
+// 点击空白处关闭⋯菜单（菜单 wrapper 有 @click.stop，点击菜单内不会误触）
+onMounted(() => document.addEventListener('click', closeItemMenu))
+onUnmounted(() => document.removeEventListener('click', closeItemMenu))
 
 // ── 项级重命名（内联编辑列表项名）────────────────────────
 
@@ -634,7 +638,7 @@ function navigateTo(id: string | null) {
       <li
         v-for="entry in mixedList"
         :key="entry.id"
-        :class="entry.type === 'recipe' ? 'recipe-item' : 'classification-item'"
+        :class="[entry.type === 'recipe' ? 'recipe-item' : 'classification-item', { 'menu-open': openMenuId === entry.id }]"
         @click="entry.type === 'classification' ? enterClassification(entry.id) : entry.type === 'collection' ? emit('enterCollection', entry.id) : emit('select', entry.id)"
       >
         <template v-if="entry.type === 'classification'">
@@ -1006,6 +1010,7 @@ function navigateTo(id: string | null) {
 /* 列表项卡片基础 */
 .classification-item,
 .recipe-item {
+  position: relative;
   padding: 14px 16px;
   cursor: pointer;
   display: flex;
@@ -1018,6 +1023,11 @@ function navigateTo(id: string | null) {
   transition: background var(--dur-fast) var(--ease-out),
               transform var(--dur-fast) var(--ease-out),
               box-shadow var(--dur-fast) var(--ease-out);
+}
+
+/* 打开⋯菜单的项提升层级，避免下拉被下方项遮挡 */
+.menu-open {
+  z-index: 30;
 }
 
 .classification-item {
