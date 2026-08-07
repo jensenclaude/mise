@@ -41,13 +41,8 @@ const sortedVersions = computed(() =>
   [...props.versions].sort((a, b) => b.versionNumber - a.versionNumber),
 )
 
-/** 版本按钮文案：单版本显 "v1"，多版本显 "v当前/总数"。 */
-const versionLabel = computed(() => {
-  const total = props.versions.length
-  const current = props.version.versionNumber
-  if (total <= 1) return 'v1'
-  return `v${current}/${total}`
-})
+/** 版本按钮文案：显示当前版本号 v1/v2/v3。 */
+const versionLabel = computed(() => `v${props.version.versionNumber}`)
 
 /** 版本按钮是否显眼（多于一个版本时加提示色）。 */
 const versionButtonActive = computed(() => props.versions.length > 1)
