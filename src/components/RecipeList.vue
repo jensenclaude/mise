@@ -34,7 +34,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   select: [recipeId: string]
-  createRecipe: [defaultClassificationId: string | null]
+  createRecipe: [defaultClassificationId: string | null, defaultCollectionId?: string | null]
   enterClassification: [classificationId: string]
   enterCollection: [collectionId: string]
   navigate: [classificationId: string | null]
@@ -174,22 +174,14 @@ const mixedList = computed<MixedItem[]>(() => {
         }))
       return sortByOrder(recipes)
     }
-    // 收藏夹根级：收藏夹节点 + 未归任何收藏夹的菜谱
+    // 收藏夹根级：只显示收藏夹节点——菜谱只存在于收藏夹内
     const cols: MixedItem[] = props.collections.map((c) => ({
       id: c.id,
       name: c.name,
       type: 'collection' as const,
       collection: c,
     }))
-    const recipes: MixedItem[] = props.items
-      .filter((item) => item.recipe.collectionIds.length === 0)
-      .map((item) => ({
-        id: item.recipe.id,
-        name: item.version.title,
-        type: 'recipe' as const,
-        item,
-      }))
-    return [...sortByOrder(cols), ...sortByOrder(recipes)]
+    return sortByOrder(cols)
   }
   // ── 分类模式：分类节点在前 + recipe 在后 ──
   const cats: MixedItem[] = childClassifications.value.map((c) => ({
@@ -515,7 +507,11 @@ function navigateTo(id: string | null) {
 
     <!-- 新建按钮行 -->
     <div class="create-bar">
-      <button class="btn-create" @click="emit('createRecipe', listMode === 'classification' ? currentClassificationId : null)">
+      <button
+        v-if="listMode === 'classification' || currentCollectionId"
+        class="btn-create"
+        @click="emit('createRecipe', listMode === 'classification' ? currentClassificationId : null, listMode === 'collection' ? currentCollectionId : null)"
+      >
         + 新建菜谱
       </button>
       <button v-if="listMode === 'classification'" class="btn-create-sub" @click="startCreateClassification">

@@ -48,6 +48,7 @@ const listMode = ref<'classification' | 'collection'>('classification')
 const searchQuery = ref('')
 const sortOrder = ref<SortOrder>('asc')
 const createDefaultClassificationId = ref<string | null>(null)
+const createDefaultCollectionId = ref<string | null>(null)
 
 // ── 数据 ─────────────────────────────────────────────────
 
@@ -201,8 +202,9 @@ function showList() {
   view.value = previousView.value
 }
 
-function showCreate(defaultClassificationId: string | null = null) {
+function showCreate(defaultClassificationId: string | null = null, defaultCollectionId: string | null = null) {
   createDefaultClassificationId.value = defaultClassificationId
+  createDefaultCollectionId.value = defaultCollectionId
   view.value = 'create'
 }
 
@@ -289,7 +291,8 @@ function showEdit() {
 // ── 创建菜谱 ─────────────────────────────────────────────
 
 async function handleCreate(data: RecipeFormData) {
-  const { recipe } = await createRecipe(repo, data)
+  const collectionIds = createDefaultCollectionId.value ? [createDefaultCollectionId.value] : []
+  const { recipe } = await createRecipe(repo, data, collectionIds)
   // 刷新数据
   await loadData()
   selectedRecipeId.value = recipe.id

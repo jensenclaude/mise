@@ -69,6 +69,7 @@ function now(): string {
 export async function createRecipe(
   repo: Repository,
   data: RecipeFormData,
+  collectionIds: string[] = [],
 ): Promise<RecipeWithVersion> {
   if (!data.title.trim()) {
     throw new Error('菜名不能为空')
@@ -140,7 +141,7 @@ export async function createRecipe(
     id: recipeId,
     currentVersionId: versionId,
     classificationId: data.classificationId,
-    collectionIds: [],
+    collectionIds,
     createdAt: timestamp,
     deletedAt: null,
   }
