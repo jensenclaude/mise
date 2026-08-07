@@ -567,7 +567,6 @@ async function handleImportRecipeFile(event: Event) {
         @delete-recipe="handleDelete"
         @back-from-collection="backToCollectionList"
       />
-      <button class="btn-trash-nav" @click="showTrash">回收站</button>
       <div class="backup-bar">
         <button class="btn-backup" @click="handleExport">导出备份</button>
         <button class="btn-backup" @click="triggerImport">导入恢复</button>
@@ -587,31 +586,15 @@ async function handleImportRecipeFile(event: Event) {
           @change="handleImportRecipeFile"
         />
       </div>
-      <!-- 底部 tab 栏 -->
-      <nav class="tab-bar">
-        <button
-          class="tab"
-          :class="{ active: listMode === 'classification' }"
-          @click="switchTab('classification')"
-        >
-          分类
-        </button>
-        <button
-          class="tab"
-          :class="{ active: listMode === 'library' }"
-          @click="switchTab('library')"
-        >
-          库
-        </button>
-        <button
-          class="tab"
-          :class="{ active: listMode === 'collection' }"
-          @click="switchTab('collection')"
-        >
-          收藏夹
-        </button>
-      </nav>
     </div>
+
+    <!-- 固定元素移出 page transition，避免 transform 破坏 fixed 定位 -->
+    <button v-if="ready && view === 'list'" class="btn-trash-nav" @click="showTrash">回收站</button>
+    <nav v-if="ready && view === 'list'" class="tab-bar">
+      <button class="tab" :class="{ active: listMode === 'classification' }" @click="switchTab('classification')">分类</button>
+      <button class="tab" :class="{ active: listMode === 'library' }" @click="switchTab('library')">库</button>
+      <button class="tab" :class="{ active: listMode === 'collection' }" @click="switchTab('collection')">收藏夹</button>
+    </nav>
 
     <!-- 搜索视图 -->
     <SearchView

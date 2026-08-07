@@ -803,7 +803,7 @@ function navigateTo(id: string | null) {
   background: var(--bg-elevated);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
-  font-size: 15px;
+  font-size: 16px;
   font-family: inherit;
   box-sizing: border-box;
   color: var(--text-primary);
