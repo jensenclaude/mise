@@ -870,17 +870,21 @@ main {
   transform: translateX(-50%);
   display: flex;
   gap: 4px;
+  max-width: calc(100vw - 24px);
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-full);
   box-shadow: var(--shadow-md);
   padding: 4px;
   z-index: 10;
+  box-sizing: border-box;
 }
 
 .tab {
-  flex: none;
-  padding: 8px 28px;
+  flex: 1 1 0;
+  padding: 8px 14px;
+  min-width: 0;
+  white-space: nowrap;
   background: none;
   border: none;
   font-size: 14px;
