@@ -255,8 +255,20 @@ async function showDetail(recipeId: string) {
   await loadAttempts(recipeId)
 }
 
-/** 取消编辑，回详情页——丢弃草稿，恢复原数据。 */
+/** 取消编辑，回详情页——丢弃草稿，恢复原数据。
+ *  如果是"创建新版本后进编辑"的取消，删除新版本、恢复旧 currentVersion 指针。 */
 async function showDetailFromEdit() {
+  if (versionCreatedFromEdit.value && selectedRecipeId.value) {
+    // 回滚：删除新版本，恢复旧 currentVersion
+    const recipe = await repo.getRecipe(selectedRecipeId.value)
+    if (recipe) {
+      const newVersionId = recipe.currentVersionId
+      await repo.putRecipe({ ...recipe, currentVersionId: versionCreatedFromEdit.value })
+      await repo.deleteVersion(newVersionId)
+      clearImageCache()
+    }
+    versionCreatedFromEdit.value = null
+  }
   if (selectedRecipeId.value) {
     await refreshSelectedVersion()
     view.value = 'detail'
@@ -288,6 +300,7 @@ async function handleEditSubmit(data: RecipeFormData) {
   if (!selectedRecipeId.value) return
   await updateRecipe(repo, selectedRecipeId.value, data)
   clearImageCache() // 旧 asset 可能被物理删除，清悬空 objectURL
+  versionCreatedFromEdit.value = null // 保存成功，不需要回滚
   // 刷新当前选中菜谱的版本数据
   await refreshSelectedVersion()
   // 刷新标签列表（可能新增了标签）
@@ -321,8 +334,14 @@ async function handleSwitchVersion(recipeId: string, versionId: string) {
   await refreshSelectedVersion()
 }
 
-/** 创建新版本——从当前版本复制 + 进编辑页。 */
+/** 创建新版本前的 currentVersionId——取消编辑时回滚用。 */
+const versionCreatedFromEdit = ref<string | null>(null)
+
+/** 创建新版本——从当前版本复制 + 进编辑页。取消编辑时删除新版本、恢复旧指针。 */
 async function handleCreateVersion(recipeId: string) {
+  const recipe = await repo.getRecipe(recipeId)
+  if (!recipe) return
+  versionCreatedFromEdit.value = recipe.currentVersionId // 记住旧的
   await createVersion(repo, recipeId)
   await refreshSelectedVersion()
   view.value = 'edit'
