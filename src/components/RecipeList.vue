@@ -297,7 +297,7 @@ async function handleDelete(item: MixedItem) {
   closeItemMenu()
   if (item.type === 'classification') {
     const { subClassifications, recipes } = await countSubtree(props.repo, item.id)
-    const msg = `删除'${item.name}'将同时删除其下 ${subClassifications} 个子分类和 ${recipes} 道菜谱（含制作记录），全部进入回收站可恢复。`
+    const msg = `删除 '${item.name}' 将同时删除其下 ${subClassifications} 个子分类和 ${recipes} 道菜谱（含制作记录），全部进入回收站可恢复。`
     if (await showConfirm(msg)) {
       await trashClassification(props.repo, item.id)
       emit('classificationsChanged')
@@ -490,15 +490,6 @@ function navigateTo(id: string | null) {
       <p class="tagline">个人专属菜谱</p>
     </div>
 
-    <!-- 上级目录按钮（非根目录时显示） -->
-    <button
-      v-if="(listMode === 'classification' && currentClassificationId !== null) || (listMode === 'collection' && currentCollectionId)"
-      class="btn-up"
-      @click="goUp"
-    >
-      ← 返回上级
-    </button>
-
     <!-- 搜索框 + 排序 -->
     <div class="search-bar">
       <input
@@ -515,6 +506,23 @@ function navigateTo(id: string | null) {
         @click="emit('updateSortOrder', sortOrder === 'asc' ? 'desc' : 'asc')"
       >
         {{ sortOrder === 'asc' ? 'A→Z' : 'Z→A' }}
+      </button>
+    </div>
+
+    <!-- 新建按钮行 -->
+    <div class="create-bar">
+      <button class="btn-create" @click="emit('createRecipe', listMode === 'classification' ? currentClassificationId : null)">
+        + 新建菜谱
+      </button>
+      <button v-if="listMode === 'classification'" class="btn-create-sub" @click="startCreateClassification">
+        + 新建分类
+      </button>
+      <button
+        v-if="listMode === 'collection' && !currentCollectionId"
+        class="btn-create-sub"
+        @click="startCreateCollection"
+      >
+        + 新建收藏夹
       </button>
     </div>
 
@@ -564,22 +572,14 @@ function navigateTo(id: string | null) {
     <!-- 内容区域（tab 切换时从下滑上来覆盖面包屑） -->
     <Transition name="content-rise">
     <div :key="listMode + (currentCollectionId ?? '')" class="content-area">
-    <!-- 新建按钮行 -->
-    <div class="create-bar">
-      <button class="btn-create" @click="emit('createRecipe', listMode === 'classification' ? currentClassificationId : null)">
-        + 新建菜谱
-      </button>
-      <button v-if="listMode === 'classification'" class="btn-create-sub" @click="startCreateClassification">
-        + 新建分类
-      </button>
-      <button
-        v-if="listMode === 'collection' && !currentCollectionId"
-        class="btn-create-sub"
-        @click="startCreateCollection"
-      >
-        + 新建收藏夹
-      </button>
-    </div>
+    <!-- 上级目录按钮（非根目录时显示，紧贴列表上方） -->
+    <button
+      v-if="(listMode === 'classification' && currentClassificationId !== null) || (listMode === 'collection' && currentCollectionId)"
+      class="btn-up"
+      @click="goUp"
+    >
+      ← 返回上级
+    </button>
 
     <!-- 标签筛选（仅分类模式）-->
     <div v-if="listMode === 'classification' && subtreeTags.length > 0" class="filter-bar">
@@ -696,18 +696,25 @@ function navigateTo(id: string | null) {
 }
 
 .btn-up {
-  background: none;
-  border: none;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  padding: 8px 18px;
   color: var(--accent-primary);
   font-family: var(--font-display);
   font-size: 14px;
   cursor: pointer;
-  padding: 4px 0;
   margin-bottom: 12px;
-  transition: color var(--dur-fast);
+  display: inline-flex;
+  align-items: center;
+  transition: all var(--dur-fast) var(--ease-out);
 }
 .btn-up:hover {
-  color: var(--accent-warm);
+  background: var(--bg-hover);
+  border-color: var(--accent-primary);
+}
+.btn-up:active {
+  transform: scale(0.96);
 }
 
 .list-header h1 {
