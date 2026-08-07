@@ -15,7 +15,7 @@ _Avoid_: 菜单（菜单是整个 app，不是单道菜）
 _Avoid_: 菜谱副本、快照、diff 链
 
 **CookingAttempt**:
-一次制作的发生记录，核心是"做过一次"这个事实，通过 `(recipeId, 版本号)` 引用所用的 RecipeVersion，不存储菜谱内容本身。含 date（制作日期，YYYY-MM-DD）、createdAt（创建时刻，ISO 时间戳，用于同日多次制作的排序）、narrative（主观叙述，可选——发生什么、哪里失败、家人评价、自己评分、下次怎么改）、ImageReference（成品照等，多个，复用与 RecipeVersion 相同的图片管线）。narrative 可空：用户做了菜但不想写心得时，仍可记一次制作，计数 = 该菜 attempt 条数；"有心得的几次"= narrative 非空的 attempt 条数。attempt 可变——narrative 与 ImageReference 可后补后改（支持"先记发生、后补内容"）；但其对 RecipeVersion 的引用 `(recipeId, 版本号)` 不动，做的是哪个版本就是哪个版本。列表排序：date 倒序，同日按 createdAt 倒序。菜谱版本的事后改动是否影响历史准确性，由用户自行负责，不是 app 的职责。
+一次制作的发生记录，核心是"做过一次"这个事实，属于 Recipe（不引用 RecipeVersion，不存储菜谱内容本身）。含 date（制作日期，YYYY-MM-DD）、createdAt（创建时刻，ISO 时间戳，用于同日多次制作的排序）、narrative（主观叙述，可选——发生什么、哪里失败、家人评价、自己评分、下次怎么改）、ImageReference（成品照等，多个，复用与 RecipeVersion 相同的图片管线）。narrative 可空：用户做了菜但不想写心得时，仍可记一次制作，计数 = 该菜 attempt 条数；"有心得的几次"= narrative 非空的 attempt 条数。attempt 可变——narrative 与 ImageReference 可后补后改（支持"先记发生、后补内容"）。列表排序：date 倒序，同日按 createdAt 倒序。
 _Avoid_: 心得、制作记录（作为通用词使用时统一为 CookingAttempt）
 
 ### 归类与描述

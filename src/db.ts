@@ -47,11 +47,10 @@ export interface Step {
   imageRefs: ImageReference[]
 }
 
-/** CookingAttempt：一次制作的发生记录，narrative 与图片可后补后改。 */
+/** CookingAttempt：一次制作的发生记录，属于 Recipe（不引用 RecipeVersion）。 */
 export interface CookingAttempt {
   id: string
   recipeId: string
-  versionNumber: number // 引用的 RecipeVersion 版本号，引用本身不动
   date: string // YYYY-MM-DD，用户选择的制作日期
   createdAt: string // ISO 时间戳，记录创建时刻，用于同日多次制作的排序
   narrative: string | null
@@ -103,7 +102,7 @@ export class MiSEDatabase extends Dexie {
       // 主键 & 索引： Dexie 语法只列索引键，不列字段
       recipes: 'id, currentVersionId, classificationId, createdAt, deletedAt',
       versions: 'id, recipeId, versionNumber, [recipeId+versionNumber], title, updatedAt',
-      attempts: 'id, recipeId, versionNumber, date, createdAt',
+      attempts: 'id, recipeId, date, createdAt',
       classifications: 'id, parentId, deletedAt',
       collections: 'id, isDefault',
       assets: 'id, createdAt',

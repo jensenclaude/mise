@@ -15,9 +15,9 @@ export interface AttemptInput {
 // ── 领域服务 ─────────────────────────────────────────────
 
 /**
- * 为菜谱记一次制作：引用 (recipeId, currentVersion.versionNumber)，
- * 写入 Repository。narrative 可空——只记"做过一次"这个事实。
- * 菜谱或当前版本不存在时抛错。
+ * 为菜谱记一次制作：属于 Recipe（不引用 RecipeVersion）。
+ * narrative 可空——只记"做过一次"这个事实。
+ * 菜谱不存在时抛错。
  */
 export async function recordAttempt(
   repo: Repository,
@@ -27,11 +27,6 @@ export async function recordAttempt(
   const recipe = await repo.getRecipe(recipeId)
   if (!recipe) {
     throw new Error(`菜谱不存在: ${recipeId}`)
-  }
-
-  const version = await repo.getVersion(recipe.currentVersionId)
-  if (!version) {
-    throw new Error(`版本不存在: ${recipe.currentVersionId}`)
   }
 
   const timestamp = new Date().toISOString()
@@ -58,7 +53,6 @@ export async function recordAttempt(
   const attempt: CookingAttempt = {
     id: generateId(),
     recipeId,
-    versionNumber: version.versionNumber,
     date: input.date,
     createdAt: timestamp,
     narrative: input.narrative,
@@ -74,7 +68,6 @@ export async function recordAttempt(
  * 后补/修改某条制作记录的叙述与成品照。
  * narrative 可从空改为有内容、从有内容改为空、或改为新内容。
  * images 为成品照草稿，传入时对比已有引用算出增删，一次性提交。
- * versionNumber 不变——做的是哪个版本就是哪个版本。
  * attempt 不存在时抛错。
  */
 export async function updateAttemptNarrative(

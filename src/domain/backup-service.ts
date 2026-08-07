@@ -151,7 +151,6 @@ function isValidAttempt(item: unknown): item is CookingAttempt {
   return (
     isString(item.id) &&
     isString(item.recipeId) &&
-    typeof item.versionNumber === 'number' &&
     isString(item.date) &&
     isNullableString(item.narrative) &&
     Array.isArray(item.imageRefs)

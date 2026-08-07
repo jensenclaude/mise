@@ -46,11 +46,10 @@ function makeRecipe(id: string, versionId: string): Recipe {
   }
 }
 
-function makeAttempt(id: string, recipeId: string, versionNumber: number, refs: ImageReference[]): CookingAttempt {
+function makeAttempt(id: string, recipeId: string, refs: ImageReference[]): CookingAttempt {
   return {
     id,
     recipeId,
-    versionNumber,
     date: '2026-01-01',
     createdAt: '2026-01-01T00:00:00Z',
     narrative: null,
@@ -109,7 +108,7 @@ describe('BinaryAsset refCount 生命周期', () => {
     const ref = makeImageRef('a1')
     const recipe = makeRecipe('r1', 'v-r1')
     const version = makeVersion('r1')
-    const attempt = makeAttempt('at1', 'r1', 1, [ref])
+    const attempt = makeAttempt('at1', 'r1', [ref])
     await repo.putRecipe(recipe)
     await repo.putVersion(version)
     await repo.putAttempt(attempt)
@@ -139,7 +138,7 @@ describe('BinaryAsset refCount 生命周期', () => {
     const ref = makeImageRef('a1')
     const recipe = makeRecipe('r1', 'v-r1')
     const version = makeVersion('r1', ref)
-    const attempt = makeAttempt('at1', 'r1', 1, [ref])
+    const attempt = makeAttempt('at1', 'r1', [ref])
     await repo.putRecipe(recipe)
     await repo.putVersion(version)
     await repo.putAttempt(attempt)
@@ -167,7 +166,7 @@ describe('BinaryAsset refCount 生命周期', () => {
     const asset = makeAsset('a1', 1)
     await repo.applyImageChanges([asset], [])
     const ref = makeImageRef('a1')
-    const attempt = makeAttempt('at1', 'r1', 1, [ref])
+    const attempt = makeAttempt('at1', 'r1', [ref])
     await repo.putAttempt(attempt)
     await repo.deleteAttempt('at1')
     expect(await repo.getAsset('a1')).toBeUndefined()

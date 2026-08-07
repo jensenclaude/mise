@@ -203,19 +203,13 @@
 
     "cookingAttempt": {
       "title": "CookingAttempt",
-      "description": "一次制作的发生记录，核心是'做过一次'这个事实。引用所用的 RecipeVersion，不存储菜谱内容本身。narrative 与图片可后补后改。",
+      "description": "一次制作的发生记录，核心是'做过一次'这个事实。属于 Recipe（不引用 RecipeVersion），不存储菜谱内容本身。narrative 与图片可后补后改。",
       "type": "object",
-      "required": ["id", "versionNumber", "date"],
+      "required": ["id", "date"],
       "additionalProperties": false,
 
       "properties": {
         "id": { "type": "string" },
-
-        "versionNumber": {
-          "description": "引用的 RecipeVersion 版本号（与 recipeId 共同定位版本）。引用本身不动——做的是哪个版本就是哪个版本。",
-          "type": "integer",
-          "minimum": 1
-        },
 
         "date": {
           "description": "制作日期（YYYY-MM-DD）。",

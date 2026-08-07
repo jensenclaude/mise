@@ -30,7 +30,6 @@ describe('CookingAttemptService', () => {
       })
 
       expect(attempt.recipeId).toBe(recipeId)
-      expect(attempt.versionNumber).toBe(1)
       expect(attempt.date).toBe('2026-01-10')
       expect(attempt.narrative).toBeNull()
 
@@ -53,7 +52,6 @@ describe('CookingAttemptService', () => {
         narrative: null,
       })
 
-      expect(attempt.versionNumber).toBe(1)
     })
 
     it('菜谱不存在时抛错', async () => {
@@ -118,22 +116,9 @@ describe('CookingAttemptService', () => {
     })
   })
 
-  // ── 切片 3：引用版本号不变 ──
-  describe('引用版本号不变', () => {
-    it('后补叙述后 versionNumber 不变', async () => {
-      const attempt = await recordAttempt(repo, recipeId, {
-        date: '2026-01-10',
-        narrative: null,
-      })
-      const originalVersionNumber = attempt.versionNumber
-
-      await updateAttemptNarrative(repo, attempt.id, '补写叙述')
-
-      const got = await repo.getAttempt(attempt.id)
-      expect(got?.versionNumber).toBe(originalVersionNumber)
-    })
-
-    it('多次修改叙述后 versionNumber 始终不变', async () => {
+  // ── 切片 4：多次修改叙述 ──
+  describe('多次修改叙述', () => {
+    it('多次修改叙述后正确保存最后一次', async () => {
       const attempt = await recordAttempt(repo, recipeId, {
         date: '2026-01-10',
         narrative: '第一次心得',
@@ -144,7 +129,6 @@ describe('CookingAttemptService', () => {
       await updateAttemptNarrative(repo, attempt.id, null)
 
       const got = await repo.getAttempt(attempt.id)
-      expect(got?.versionNumber).toBe(1)
       expect(got?.narrative).toBeNull()
     })
   })
