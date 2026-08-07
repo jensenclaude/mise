@@ -43,8 +43,8 @@ const sortedVersions = computed(() =>
   [...props.versions].sort((a, b) => b.versionNumber - a.versionNumber),
 )
 
-/** 版本按钮文案：显示当前版本号 v1/v2/v3。 */
-const versionLabel = computed(() => `v${props.version.versionNumber}`)
+/** 版本按钮文案：显示当前版本号 V1/V2/V3。 */
+const versionLabel = computed(() => `V${props.version.versionNumber}`)
 
 /** 版本按钮是否显眼（多于一个版本时加提示色）。 */
 const versionButtonActive = computed(() => props.versions.length > 1)
@@ -471,6 +471,7 @@ async function toggleCollection(colId: string) {
 .btn-version {
   color: var(--text-muted);
   border-color: var(--border-default);
+  font-family: var(--font-display);
 }
 
 .btn-version-active {
@@ -534,6 +535,7 @@ async function toggleCollection(colId: string) {
 }
 
 .version-date {
+  font-family: var(--font-display);
   font-size: 13px;
   color: var(--text-secondary);
   flex: 1;
