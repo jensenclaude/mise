@@ -524,10 +524,48 @@ function handleSubmit() {
   color: var(--text-secondary);
 }
 
-.ingredient-row .text-input {
+.ingredient-row .text-input,
+.ingredient-row input[type="text"] {
   padding: 6px 10px;
   font-size: 14px;
-  border-color: var(--border-subtle);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+.ingredient-row input[type="text"]:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.15);
+}
+.ingredient-row input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--border-default);
+  border-radius: 4px;
+  background: var(--bg-surface);
+  cursor: pointer;
+  position: relative;
+  transition: all var(--dur-fast);
+}
+.ingredient-row input[type="checkbox"]:checked {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+.ingredient-row input[type="checkbox"]:checked::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 5px;
+  height: 9px;
+  border: solid #161622;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
 
 .step-block {

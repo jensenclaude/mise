@@ -1074,6 +1074,7 @@ function navigateTo(id: string | null) {
 .item-menu-wrapper {
   margin-left: auto;
   position: relative;
+  z-index: 50;
 }
 
 .btn-item-menu {
@@ -1100,7 +1101,7 @@ function navigateTo(id: string | null) {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-md);
-  z-index: 10;
+  z-index: 50;
   min-width: 100px;
   overflow: hidden;
   transform-origin: top right;
