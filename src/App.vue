@@ -15,6 +15,7 @@ import {
 import { createBackup, serializeBackup, parseBackup, restoreBackup } from './domain/backup-service'
 import { exportRecipe, parseRecipeFile, importRecipe, recipeFileName } from './domain/recipe-export-service'
 import { clearImageCache } from './image-cache'
+import { showConfirm, showAlert } from './composables/useDialog'
 import type { TrashItem } from './domain/repository'
 import type { SortOrder } from './domain/search-service'
 import RecipeList, { type RecipeListItem } from './components/RecipeList.vue'
@@ -23,6 +24,7 @@ import RecipeDetail from './components/RecipeDetail.vue'
 import TrashBin from './components/TrashBin.vue'
 import SearchView from './components/SearchView.vue'
 import ImagePreview from './components/ImagePreview.vue'
+import Modal from './components/Modal.vue'
 
 const repo = new DexieRepository()
 
@@ -448,7 +450,7 @@ async function handleImportFile(event: Event) {
     const text = await file.text()
     const backup = parseBackup(text)
 
-    if (!confirm('导入将覆盖当前全部数据，且不可撤销。确定继续？')) {
+    if (!await showConfirm('导入将覆盖当前全部数据，且不可撤销。确定继续？')) {
       input.value = ''
       return
     }
@@ -460,7 +462,7 @@ async function handleImportFile(event: Event) {
     searchQuery.value = ''
     showList()
   } catch (e) {
-    alert(`导入失败：${e instanceof Error ? e.message : '未知错误'}`)
+    await showAlert(`导入失败：${e instanceof Error ? e.message : '未知错误'}`)
   } finally {
     input.value = ''
   }
@@ -505,7 +507,7 @@ async function handleImportRecipeFile(event: Event) {
     )
     const title = currentVersion?.title ?? '未命名'
 
-    if (!confirm(`导入这道菜谱「${title}」？`)) {
+    if (!await showConfirm(`导入这道菜谱「${title}」？`)) {
       input.value = ''
       return
     }
@@ -514,9 +516,9 @@ async function handleImportRecipeFile(event: Event) {
     await loadData()
     // 导入后菜谱出现在根目录（未分类）——切回根目录让它可见
     currentClassificationId.value = null
-    alert(`已导入菜谱「${title}」`)
+    await showAlert(`已导入菜谱「${title}」`)
   } catch (e) {
-    alert(`导入失败：${e instanceof Error ? e.message : '未知错误'}`)
+    await showAlert(`导入失败：${e instanceof Error ? e.message : '未知错误'}`)
   } finally {
     input.value = ''
   }
@@ -677,6 +679,8 @@ async function handleImportRecipeFile(event: Event) {
 
     <!-- 图片预览（全局，Teleport 到 body） -->
     <ImagePreview ref="imagePreview" />
+    <!-- 自定义弹窗（全局，Teleport 到 body） -->
+    <Modal />
   </main>
 </template>
 

@@ -3,6 +3,7 @@ import { ref, computed, nextTick } from 'vue'
 import type { Collection } from '../db'
 import type { Repository } from '../domain/repository'
 import { compareTitles, type SortOrder } from '../domain/search-service'
+import { showConfirm } from '../composables/useDialog'
 import {
   renameCollection,
   deleteCollection,
@@ -85,7 +86,7 @@ function onRenameKeydown(e: KeyboardEvent) {
 async function handleDelete() {
   closeMenu()
   const msg = `确定删除收藏夹「${props.collection.name}」？收藏夹内的菜谱不会被删除，只是取消关联。`
-  if (window.confirm(msg)) {
+  if (await showConfirm(msg)) {
     await deleteCollection(props.repo, props.collection.id)
     emit('collectionDeleted', props.collection.id)
   }

@@ -10,6 +10,7 @@ import {
 } from '../domain/classification-service'
 import { trashClassification } from '../domain/trash-service'
 import { createCollection, renameCollection, deleteCollection } from '../domain/collection-service'
+import { showConfirm } from '../composables/useDialog'
 
 export interface RecipeListItem {
   recipe: Recipe
@@ -206,6 +207,16 @@ const mixedList = computed<MixedItem[]>(() => {
   return [...sortByOrder(cats), ...sortByOrder(recipes)]
 })
 
+/** 返回上级目录：分类模式下找父分类，收藏夹模式下回收藏夹根级。 */
+function goUp() {
+  if (props.listMode === 'classification' && props.currentClassificationId) {
+    const current = props.classifications.find((c) => c.id === props.currentClassificationId)
+    emit('navigate', current?.parentId ?? null)
+  } else if (props.listMode === 'collection' && props.currentCollectionId) {
+    emit('backFromCollection')
+  }
+}
+
 // ── 搜索框 ───────────────────────────────────────────────
 
 function onSearchInput(e: Event) {
@@ -287,7 +298,7 @@ async function handleDelete(item: MixedItem) {
   if (item.type === 'classification') {
     const { subClassifications, recipes } = await countSubtree(props.repo, item.id)
     const msg = `删除'${item.name}'将同时删除其下 ${subClassifications} 个子分类和 ${recipes} 道菜谱（含制作记录），全部进入回收站可恢复。`
-    if (window.confirm(msg)) {
+    if (await showConfirm(msg)) {
       await trashClassification(props.repo, item.id)
       emit('classificationsChanged')
       // 如果删的是当前分类，回根目录
@@ -297,12 +308,12 @@ async function handleDelete(item: MixedItem) {
     }
   } else if (item.type === 'collection') {
     const msg = `确定删除收藏夹「${item.name}」？收藏夹内的菜谱不会被删除，只是取消关联。`
-    if (window.confirm(msg)) {
+    if (await showConfirm(msg)) {
       await deleteCollection(props.repo, item.id)
       emit('collectionsChanged')
     }
   } else {
-    if (window.confirm(`确定删除'${item.name}'？这道菜谱及其制作记录将进入回收站。`)) {
+    if (await showConfirm(`确定删除'${item.name}'？这道菜谱及其制作记录将进入回收站。`)) {
       emit('deleteRecipe', item.id)
     }
   }
@@ -431,7 +442,7 @@ async function handleDeleteCurrentCollection() {
   closeCollectionHeaderMenu()
   if (!currentCollection.value) return
   const msg = `确定删除收藏夹「${currentCollection.value.name}」？收藏夹内的菜谱不会被删除，只是取消关联。`
-  if (window.confirm(msg)) {
+  if (await showConfirm(msg)) {
     await deleteCollection(props.repo, currentCollection.value.id)
     emit('collectionsChanged')
     emit('backFromCollection')
@@ -478,6 +489,15 @@ function navigateTo(id: string | null) {
       <h1>MiSE</h1>
       <p class="tagline">个人专属菜谱</p>
     </div>
+
+    <!-- 上级目录按钮（非根目录时显示） -->
+    <button
+      v-if="(listMode === 'classification' && currentClassificationId !== null) || (listMode === 'collection' && currentCollectionId)"
+      class="btn-up"
+      @click="goUp"
+    >
+      ← 返回上级
+    </button>
 
     <!-- 搜索框 + 排序 -->
     <div class="search-bar">
@@ -673,6 +693,21 @@ function navigateTo(id: string | null) {
 
 .list-header {
   margin-bottom: 20px;
+}
+
+.btn-up {
+  background: none;
+  border: none;
+  color: var(--accent-primary);
+  font-family: var(--font-display);
+  font-size: 14px;
+  cursor: pointer;
+  padding: 4px 0;
+  margin-bottom: 12px;
+  transition: color var(--dur-fast);
+}
+.btn-up:hover {
+  color: var(--accent-warm);
 }
 
 .list-header h1 {

@@ -6,6 +6,7 @@ import type { Repository } from '../domain/repository'
 import { getImageUrl } from '../image-cache'
 import { addToCollection, removeFromCollection } from '../domain/collection-service'
 import LazyImage from './LazyImage.vue'
+import { showConfirm } from '../composables/useDialog'
 import ImageInput from './ImageInput.vue'
 
 const props = defineProps<{
@@ -76,10 +77,10 @@ function handleCreateVersion() {
   closeVersionPanel()
 }
 
-function handleDeleteVersion(v: RecipeVersion) {
+async function handleDeleteVersion(v: RecipeVersion) {
   if (v.id === props.recipe.currentVersionId) return // 当前版本不可删
   const msg = `确定删除 ${versionTag(v)}？此操作不可恢复。`
-  if (window.confirm(msg)) {
+  if (await showConfirm(msg)) {
     emit('deleteVersion', v.id)
   }
   closeVersionPanel()
@@ -151,12 +152,12 @@ function saveEdit() {
   editingImages.value = []
 }
 
-function confirmDelete(attempt: CookingAttempt) {
+async function confirmDelete(attempt: CookingAttempt) {
   const imgCount = attempt.imageRefs.length
   const msg = imgCount > 0
     ? `确定删除这条制作记录？含 ${imgCount} 张图片，删除后不可恢复。`
     : '确定删除这条制作记录？删除后不可恢复。'
-  if (window.confirm(msg)) {
+  if (await showConfirm(msg)) {
     emit('deleteAttempt', attempt.id)
   }
 }
