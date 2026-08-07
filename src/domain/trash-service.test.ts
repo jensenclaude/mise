@@ -397,18 +397,6 @@ describe('TrashService', () => {
       expect((await repo.queryRecipesByTitle('番茄'))[0].id).toBe('r2')
     })
 
-    it('软删菜谱后其标签不在 getAllTags 结果中', async () => {
-      await repo.putRecipe(makeRecipe({ id: 'r1', currentVersionId: 'v1' }))
-      await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1', tags: ['快手菜'] }))
-      await repo.putRecipe(makeRecipe({ id: 'r2', currentVersionId: 'v2' }))
-      await repo.putVersion(makeVersion({ id: 'v2', recipeId: 'r2', tags: ['下饭菜'] }))
-
-      await trashRecipe(repo, 'r1')
-
-      const tags = await repo.getAllTags()
-      expect(tags).toEqual(['下饭菜'])
-    })
-
     it('软删分类后不在 getClassifications 结果中', async () => {
       await repo.putClassification(makeClassification({ id: 'cat-1', name: '肉类' }))
       await repo.putClassification(makeClassification({ id: 'cat-2', name: '汤类' }))

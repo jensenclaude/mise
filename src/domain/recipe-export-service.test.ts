@@ -17,7 +17,6 @@ function formData(overrides: Partial<RecipeFormData> = {}): RecipeFormData {
     ingredients: [{ name: '鸡胸肉', amount: 300, unit: 'g', optional: false }],
     steps: [{ order: 1, description: '切丁翻炒', duration: 300, imageRefs: [] }],
     classificationId: null,
-    tags: ['快手菜', '辣'],
     cookingTime: 20,
     difficulty: 'medium',
     note: '注意火候',
@@ -53,7 +52,6 @@ describe('RecipeExportService', () => {
       const v = exported.versions[0]
       expect(v.ingredients).toHaveLength(1)
       expect(v.steps).toHaveLength(1)
-      expect(v.tags).toEqual(['快手菜', '辣'])
       expect(v.cookingTime).toBe(20)
       expect(v.difficulty).toBe('medium')
       expect(v.note).toBe('注意火候')
@@ -73,7 +71,6 @@ describe('RecipeExportService', () => {
       const versions = await repo2.getVersionsByRecipe(imported.recipe.id)
       expect(versions).toHaveLength(1)
       expect(versions[0].title).toBe('宫保鸡丁')
-      expect(versions[0].tags).toEqual(['快手菜', '辣'])
       // 验证 attempt
       const attempts = await repo2.getAttemptsByRecipe(imported.recipe.id)
       expect(attempts).toHaveLength(1)

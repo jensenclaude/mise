@@ -41,7 +41,6 @@ describe('RecipeService', () => {
       expect(gotVersion!.title).toBe('番茄炒蛋')
       expect(gotVersion!.ingredients).toHaveLength(2)
       expect(gotVersion!.steps).toHaveLength(2)
-      expect(gotVersion!.tags).toEqual(['快手菜', '早餐'])
       expect(gotVersion!.cookingTime).toBe(15)
       expect(gotVersion!.difficulty).toBe('easy')
       expect(gotVersion!.note).toBe('注意火候，不要炒老')
@@ -91,7 +90,6 @@ describe('RecipeService', () => {
           { order: 3, description: '热锅下油，先炒鸡蛋再放番茄', duration: null, imageRefs: [] },
         ],
         classificationId: 'cat-2',
-        tags: ['快手菜', '下饭菜'],
         cookingTime: 20,
         difficulty: 'medium',
         note: '少放油，大火快炒',
@@ -105,7 +103,6 @@ describe('RecipeService', () => {
       expect(gotVersion!.description).toBe('改进版')
       expect(gotVersion!.ingredients).toHaveLength(3)
       expect(gotVersion!.steps).toHaveLength(3)
-      expect(gotVersion!.tags).toEqual(['快手菜', '下饭菜'])
       expect(gotVersion!.cookingTime).toBe(20)
       expect(gotVersion!.difficulty).toBe('medium')
       expect(gotVersion!.note).toBe('少放油，大火快炒')
@@ -203,7 +200,6 @@ describe('RecipeService', () => {
       expect(newVersion.title).toBe(version.title)
       expect(newVersion.ingredients).toEqual(version.ingredients)
       expect(newVersion.steps).toEqual(version.steps)
-      expect(newVersion.tags).toEqual(version.tags)
       expect(newVersion.note).toBe(version.note)
       expect(newVersion.difficulty).toBe(version.difficulty)
       expect(newVersion.cookingTime).toBe(version.cookingTime)

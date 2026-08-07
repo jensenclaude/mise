@@ -251,10 +251,6 @@ async function toggleCollection(colId: string) {
       <span class="meta-item meta-count">做过 {{ attempts.length }} 次</span>
     </div>
 
-    <div v-if="version.tags.length > 0" class="tag-list">
-      <span v-for="tag in version.tags" :key="tag" class="tag-chip">{{ tag }}</span>
-    </div>
-
     <!-- 收藏夹 -->
     <div v-if="collections.length > 0" class="collection-section">
       <span class="collection-label">收藏</span>
@@ -266,7 +262,7 @@ async function toggleCollection(colId: string) {
           :class="{ active: isInCollection(col.id) }"
           @click="toggleCollection(col.id)"
         >
-          ⭐ {{ col.name }}{{ isInCollection(col.id) ? ' ✓' : '' }}
+          {{ col.name }}{{ isInCollection(col.id) ? ' ✓' : '' }}
         </button>
       </div>
     </div>
@@ -626,22 +622,6 @@ async function toggleCollection(colId: string) {
   background: rgba(76, 175, 80, 0.15);
   color: var(--accent-primary);
   font-weight: 600;
-}
-
-.tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 20px;
-}
-
-.tag-chip {
-  background: var(--bg-surface);
-  color: var(--accent-warm);
-  padding: 3px 12px;
-  border-radius: var(--radius-full);
-  font-size: 13px;
-  border: 1px solid var(--border-subtle);
 }
 
 /* ── 收藏夹 ── */

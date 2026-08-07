@@ -5,7 +5,6 @@ function fields(overrides: Partial<SearchableFields> = {}): SearchableFields {
   return {
     title: '',
     ingredientNames: [],
-    tags: [],
     collectionNames: [],
     attemptNarratives: [],
     ...overrides,
@@ -30,10 +29,6 @@ describe('SearchService', () => {
 
     it('食材名子串匹配', () => {
       expect(matchesQuery(fields({ title: '红烧肉', ingredientNames: ['五花肉', '冰糖'] }), '五花')).toBe(true)
-    })
-
-    it('标签匹配', () => {
-      expect(matchesQuery(fields({ title: '红烧肉', tags: ['快手菜', '下饭菜'] }), '快手')).toBe(true)
     })
 
     it('收藏夹名匹配', () => {

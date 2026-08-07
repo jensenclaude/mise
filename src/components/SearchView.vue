@@ -31,7 +31,6 @@ const results = computed(() => {
         {
           title: item.version.title,
           ingredientNames: item.version.ingredients.map((ing) => ing.name),
-          tags: item.version.tags,
           collectionNames,
           attemptNarratives: [],
         },
@@ -93,9 +92,6 @@ onMounted(() => {
         @click="emit('select', item.recipe.id)"
       >
         <span class="item-title">{{ item.version.title }}</span>
-        <span v-if="item.version.tags.length > 0" class="item-tags">
-          {{ item.version.tags.join(' · ') }}
-        </span>
       </li>
     </ul>
 
@@ -253,11 +249,6 @@ onMounted(() => {
   font-weight: 500;
   color: var(--text-primary);
   transition: color var(--dur-fast) var(--ease-out);
-}
-
-.item-tags {
-  font-size: 12px;
-  color: var(--text-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {

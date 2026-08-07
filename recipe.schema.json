@@ -92,13 +92,6 @@
           "items": { "$ref": "#/$defs/step" }
         },
 
-        "tags": {
-          "description": "标签（多选描述性元信息）。如：快手菜、下饭菜、早餐、减脂餐。",
-          "type": "array",
-          "items": { "type": "string" },
-          "default": []
-        },
-
         "coverImageRefs": {
           "description": "封面图引用（可多张），指向 assets/ 内的 BinaryAsset。",
           "type": "array",

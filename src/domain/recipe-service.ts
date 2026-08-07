@@ -39,7 +39,6 @@ export interface RecipeFormData {
   ingredients: Ingredient[]
   steps: Step[]
   classificationId: string | null
-  tags: string[]
   cookingTime: number | null // 分钟
   difficulty: Difficulty | null
   note: string | null
@@ -127,7 +126,6 @@ export async function createRecipe(
     description: data.description,
     ingredients: data.ingredients,
     steps: stepsWithImages,
-    tags: data.tags,
     coverImageRefs,
     cookingTime: data.cookingTime,
     difficulty: data.difficulty,
@@ -236,7 +234,6 @@ export async function updateRecipe(
     description: data.description,
     ingredients: data.ingredients,
     steps: stepsWithImages,
-    tags: data.tags,
     coverImageRefs,
     cookingTime: data.cookingTime,
     difficulty: data.difficulty,

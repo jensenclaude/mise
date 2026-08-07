@@ -26,7 +26,7 @@ const props = withDefaults(defineProps<{
   repo: Repository
   searchQuery: string
   sortOrder: SortOrder
-  listMode?: 'classification' | 'collection'
+  listMode?: 'classification' | 'collection' | 'library'
 }>(), {
   listMode: 'classification',
   currentCollectionId: null,
@@ -93,7 +93,7 @@ const directRecipes = computed<RecipeListItem[]>(() => {
   )
 })
 
-// ── 子树与标签筛选 ───────────────────────────────────────
+// ── 子树 ─────────────────────────────────────────────────
 
 /** 当前分类子树的所有分类 id（含自身）。根目录时为 null（代表全部）。 */
 const subtreeIds = computed<Set<string> | null>(() => {
@@ -111,7 +111,7 @@ const subtreeIds = computed<Set<string> | null>(() => {
   return ids
 })
 
-/** 子树内的全部菜谱（标签筛选的范围）。根目录时为全部菜谱。 */
+/** 子树内的全部菜谱。根目录时为全部菜谱。 */
 const subtreeRecipes = computed<RecipeListItem[]>(() => {
   const ids = subtreeIds.value
   if (ids === null) return props.items
@@ -120,26 +120,8 @@ const subtreeRecipes = computed<RecipeListItem[]>(() => {
   )
 })
 
-/** 子树内用过的标签（去重、排序）。 */
-const subtreeTags = computed<string[]>(() => {
-  const tags = new Set<string>()
-  for (const item of subtreeRecipes.value) {
-    for (const tag of item.version.tags) {
-      tags.add(tag)
-    }
-  }
-  return [...tags].sort()
-})
-
-const selectedTag = ref<string | null>(null)
-
-/** 实际展示的菜谱列表。无标签筛选时只显示直接归属的；有标签时扩展到子树。 */
+/** 实际展示的菜谱列表——直接归属当前分类的菜谱。 */
 const displayRecipes = computed<RecipeListItem[]>(() => {
-  if (selectedTag.value) {
-    return subtreeRecipes.value.filter((item) =>
-      item.version.tags.includes(selectedTag.value!),
-    )
-  }
   return directRecipes.value
 })
 
@@ -160,6 +142,16 @@ const mixedList = computed<MixedItem[]>(() => {
   const sortByOrder = (items: MixedItem[]): MixedItem[] =>
     items.sort((a, b) => compareTitles(a.name, b.name, props.sortOrder))
 
+  if (props.listMode === 'library') {
+    // ── 库模式：所有菜谱 ──
+    const recipes: MixedItem[] = props.items.map((item) => ({
+      id: item.recipe.id,
+      name: item.version.title,
+      type: 'recipe' as const,
+      item,
+    }))
+    return sortByOrder(recipes)
+  }
   if (props.listMode === 'collection') {
     // ── 收藏夹模式 ──
     if (props.currentCollectionId) {
@@ -204,8 +196,6 @@ function goUp() {
   if (props.listMode === 'classification' && props.currentClassificationId) {
     const current = props.classifications.find((c) => c.id === props.currentClassificationId)
     emit('navigate', current?.parentId ?? null)
-  } else if (props.listMode === 'collection' && props.currentCollectionId) {
-    emit('backFromCollection')
   }
 }
 
@@ -448,7 +438,9 @@ async function handleDeleteCurrentCollection() {
 // ── 空状态文案 ───────────────────────────────────────────
 
 const emptyStateMessage = computed(() => {
-  if (selectedTag.value) return '该标签下没有菜谱。'
+  if (props.listMode === 'library') {
+    return '还没有菜谱，点「新建菜谱」开始记录。'
+  }
   if (props.listMode === 'collection') {
     if (props.currentCollectionId) return '这个收藏夹还没有菜谱。'
     return '还没有收藏夹，点「新建收藏夹」开始整理。'
@@ -458,21 +450,13 @@ const emptyStateMessage = computed(() => {
     : '该分类下还没有内容。'
 })
 
-// ── 标签筛选 ─────────────────────────────────────────────
-
-function toggleTag(tag: string) {
-  selectedTag.value = selectedTag.value === tag ? null : tag
-}
-
-/** 切换分类时清除标签筛选 + 关闭⋯菜单。 */
+/** 切换分类时关闭⋯菜单。 */
 function enterClassification(id: string) {
-  selectedTag.value = null
   closeItemMenu()
   emit('enterClassification', id)
 }
 
 function navigateTo(id: string | null) {
-  selectedTag.value = null
   closeItemMenu()
   emit('navigate', id)
 }
@@ -508,7 +492,7 @@ function navigateTo(id: string | null) {
     <!-- 新建按钮行 -->
     <div class="create-bar">
       <button
-        v-if="listMode === 'classification' || currentCollectionId"
+        v-if="listMode === 'classification' || listMode === 'library' || currentCollectionId"
         class="btn-create"
         @click="emit('createRecipe', listMode === 'classification' ? currentClassificationId : null, listMode === 'collection' ? currentCollectionId : null)"
       >
@@ -571,25 +555,12 @@ function navigateTo(id: string | null) {
 
     <!-- 上级目录按钮（非根目录时显示，紧贴列表上方） -->
     <button
-      v-if="(listMode === 'classification' && currentClassificationId !== null) || (listMode === 'collection' && currentCollectionId)"
+      v-if="listMode === 'classification' && currentClassificationId !== null"
       class="btn-up"
       @click="goUp"
     >
       ← 返回上级
     </button>
-
-    <!-- 标签筛选（仅分类模式）-->
-    <div v-if="listMode === 'classification' && subtreeTags.length > 0" class="filter-bar">
-      <button
-        v-for="tag in subtreeTags"
-        :key="tag"
-        class="filter-chip"
-        :class="{ active: selectedTag === tag }"
-        @click="toggleTag(tag)"
-      >
-        {{ tag }}
-      </button>
-    </div>
 
     <!-- 内联新建分类输入项（仅分类模式） -->
     <div v-if="listMode === 'classification' && isCreatingClassification" class="new-classification-item">
@@ -660,9 +631,6 @@ function navigateTo(id: string | null) {
           <span v-if="entry.type === 'classification'" class="classification-name">{{ entry.name }}</span>
           <span v-else-if="entry.type === 'collection'" class="classification-name">{{ entry.name }}</span>
           <span v-else class="recipe-title">{{ entry.name }}</span>
-          <span v-if="entry.type === 'recipe' && entry.item && entry.item.version.tags.length > 0" class="recipe-tags">
-            {{ entry.item.version.tags.join(' · ') }}
-          </span>
         </template>
 
         <!-- 项级⋯菜单 -->
@@ -951,37 +919,6 @@ function navigateTo(id: string | null) {
   border-color: var(--accent-primary);
 }
 
-/* 标签筛选 */
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.filter-chip {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-full);
-  padding: 4px 14px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-family: inherit;
-}
-
-.filter-chip:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.filter-chip.active {
-  background: var(--accent-primary);
-  color: var(--bg-base);
-  border-color: var(--accent-primary);
-  font-weight: 600;
-}
-
 /* 空状态 */
 .empty-state {
   color: var(--text-muted);
@@ -1199,11 +1136,6 @@ function navigateTo(id: string | null) {
   font-weight: 500;
   color: var(--text-primary);
   transition: color var(--dur-fast) var(--ease-out);
-}
-
-.recipe-tags {
-  font-size: 12px;
-  color: var(--text-muted);
 }
 
 /* Reduced motion */

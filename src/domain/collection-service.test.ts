@@ -18,7 +18,6 @@ function formData(overrides: Partial<RecipeFormData> = {}): RecipeFormData {
     ingredients: [],
     steps: [],
     classificationId: null,
-    tags: [],
     cookingTime: null,
     difficulty: null,
     note: null,

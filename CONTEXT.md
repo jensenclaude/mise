@@ -24,10 +24,6 @@ _Avoid_: 心得、制作记录（作为通用词使用时统一为 CookingAttemp
 一道菜的结构性归属，类似文件夹——一道菜住在且仅住一个分类节点里。分类是一棵可嵌套的树（支持分类之下继续分类），每个节点持有一个父节点引用。默认根分类为家常菜 / 肉类 / 汤类 / 主食 / 饮品 / 西点，用户可新增、编辑、嵌套。
 _Avoid_: 目录（指代存储结构时用 Classification）、类别
 
-**Tag**:
-一道菜的描述性元信息，可贴多个，用于检索时 filter。与 Classification 的区别：Classification 是单选的"住在哪"（结构性），Tag 是多选的"是什么样"（描述性）。需求中"早餐 / 减脂餐"等横跨多分类的特征归为 Tag 而非 Classification。
-_Avoid_: 标记、label（统一用 Tag）
-
 ### 删除与回收
 
 **TrashBin**:
@@ -91,7 +87,7 @@ _Avoid_: 同步、镜像（统一用 Backup，且明确非同步语义）
 ### 检索与视图
 
 **Search**:
-跨菜谱本体的检索，覆盖菜名、Ingredient.name、Classification、Tag、Collection。同时覆盖 CookingAttempt 的 narrative——"太咸"等失败经验可被搜出，呼应"积累经验、方便回顾"的核心目的。TrashBin 中的内容不参与搜索。
+跨菜谱本体的检索，覆盖菜名、Ingredient.name、Collection。同时覆盖 CookingAttempt 的 narrative——"太咸"等失败经验可被搜出，呼应"积累经验、方便回顾"的核心目的。TrashBin 中的内容不参与搜索。
 
 **recentlyEditedSlot**:
 一个单值槽，存当前最近在编辑的 RecipeId（不是 RecipeVersionId）。谁在编辑就替换这个槽——用户编辑某道菜时，槽指向该菜。打开 app 的"最近修改"入口即跳到槽指向的菜。需求 §7 的"最近新增"已去除，只保留这个最近修改槽。

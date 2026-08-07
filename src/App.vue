@@ -44,7 +44,7 @@ const selectedRecipeId = ref<string | null>(null)
 const previousView = ref<'list' | 'search'>('list') // 进详情前的视图，返回时恢复
 const currentClassificationId = ref<string | null>(null)
 const currentCollectionId = ref<string | null>(null)
-const listMode = ref<'classification' | 'collection'>('classification')
+const listMode = ref<'classification' | 'collection' | 'library'>('classification')
 const searchQuery = ref('')
 const sortOrder = ref<SortOrder>('asc')
 const createDefaultClassificationId = ref<string | null>(null)
@@ -56,7 +56,6 @@ const recipes = ref<Recipe[]>([])
 const versions = ref<Map<string, RecipeVersion>>(new Map())
 const classifications = ref<Classification[]>([])
 const collections = ref<Collection[]>([])
-const existingTags = ref<string[]>([])
 const attempts = ref<CookingAttempt[]>([])
 const ready = ref(false)
 
@@ -116,7 +115,6 @@ const editInitialData = computed<RecipeFormData | null>(() => {
     ingredients: v.ingredients.map((ing) => ({ ...ing })),
     steps: v.steps.map((s) => ({ ...s, imageRefs: [...s.imageRefs] })),
     classificationId: selectedRecipe.value?.classificationId ?? null,
-    tags: [...v.tags],
     cookingTime: v.cookingTime,
     difficulty: v.difficulty,
     note: v.note,
@@ -138,10 +136,9 @@ const editInitialData = computed<RecipeFormData | null>(() => {
 // ── 数据加载 ─────────────────────────────────────────────
 
 async function loadData() {
-  const [allRecipes, allClassifications, allTags, allCollections] = await Promise.all([
+  const [allRecipes, allClassifications, allCollections] = await Promise.all([
     repo.getRecipes(),
     repo.getClassifications(),
-    repo.getAllTags(),
     repo.getCollections(),
   ])
   recipes.value = allRecipes
@@ -158,7 +155,6 @@ async function loadData() {
 
   classifications.value = allClassifications
   collections.value = allCollections
-  existingTags.value = allTags
 }
 
 async function refreshSelectedVersion() {
@@ -224,7 +220,7 @@ function backToCollectionList() {
 }
 
 /** 切换底部 tab。 */
-function switchTab(mode: 'classification' | 'collection') {
+function switchTab(mode: 'classification' | 'collection' | 'library') {
   listMode.value = mode
   currentCollectionId.value = null
 }
@@ -309,8 +305,6 @@ async function handleEditSubmit(data: RecipeFormData) {
   versionCreatedFromEdit.value = null // 保存成功，不需要回滚
   // 刷新当前选中菜谱的版本数据
   await refreshSelectedVersion()
-  // 刷新标签列表（可能新增了标签）
-  existingTags.value = await repo.getAllTags()
   // 保存后返回详情页（不回主列表）
   view.value = 'detail'
 }
@@ -590,6 +584,13 @@ async function handleImportRecipeFile(event: Event) {
         </button>
         <button
           class="tab"
+          :class="{ active: listMode === 'library' }"
+          @click="switchTab('library')"
+        >
+          库
+        </button>
+        <button
+          class="tab"
           :class="{ active: listMode === 'collection' }"
           @click="switchTab('collection')"
         >
@@ -619,7 +620,6 @@ async function handleImportRecipeFile(event: Event) {
       mode="create"
       :repo="repo"
       :classifications="classifications"
-      :existing-tags="existingTags"
       :default-classification-id="createDefaultClassificationId"
       @submit="handleCreate"
       @back="showList"
@@ -659,7 +659,6 @@ async function handleImportRecipeFile(event: Event) {
       :repo="repo"
       :initial-data="editInitialData"
       :classifications="classifications"
-      :existing-tags="existingTags"
       @submit="handleEditSubmit"
       @cancel="showDetailFromEdit"
       @preview-image="openImagePreview"

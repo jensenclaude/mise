@@ -131,9 +131,6 @@ async function handleDelete() {
         @click="emit('select', item.recipe.id)"
       >
         <span class="recipe-title">{{ item.version.title }}</span>
-        <span v-if="item.version.tags.length > 0" class="recipe-tags">
-          {{ item.version.tags.join(' · ') }}
-        </span>
       </li>
     </ul>
   </div>
@@ -266,10 +263,5 @@ async function handleDelete() {
 .recipe-title {
   font-size: 16px;
   font-weight: 500;
-}
-
-.recipe-tags {
-  font-size: 12px;
-  color: #999;
 }
 </style>

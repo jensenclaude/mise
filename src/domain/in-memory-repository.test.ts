@@ -66,13 +66,13 @@ describe('InMemoryRepository', () => {
     })
 
     it('putVersion 深拷贝——修改原对象不污染存储', async () => {
-      const version = makeVersion({ id: 'v1', recipeId: 'r1', tags: ['早餐'] })
+      const version = makeVersion({ id: 'v1', recipeId: 'r1', ingredients: [{ name: '番茄', amount: 2, unit: '个', optional: false }] })
       await repo.putVersion(version)
 
-      version.tags.push('减脂')
+      version.ingredients.push({ name: '鸡蛋', amount: 3, unit: '个', optional: false })
 
       const got = await repo.getVersion('v1')
-      expect(got?.tags).toEqual(['早餐'])
+      expect(got?.ingredients).toHaveLength(1)
     })
   })
 
@@ -127,31 +127,6 @@ describe('InMemoryRepository', () => {
 
       expect(await repo.queryRecipesByTitle('')).toHaveLength(0)
       expect(await repo.queryRecipesByIngredient('   ')).toHaveLength(0)
-    })
-  })
-
-  // ── 切片 2b：getAllTags ──
-  describe('getAllTags', () => {
-    it('返回所有活跃菜谱的标签去重列表', async () => {
-      await repo.putRecipe(makeRecipe({ id: 'r1', currentVersionId: 'v1' }))
-      await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1', tags: ['快手菜', '早餐'] }))
-      await repo.putRecipe(makeRecipe({ id: 'r2', currentVersionId: 'v2' }))
-      await repo.putVersion(makeVersion({ id: 'v2', recipeId: 'r2', tags: ['早餐', '减脂餐'] }))
-
-      const tags = await repo.getAllTags()
-      expect(tags).toEqual(['减脂餐', '快手菜', '早餐'])
-    })
-
-    it('不含回收站菜谱的标签', async () => {
-      await repo.putRecipe(makeRecipe({ id: 'r1', currentVersionId: 'v1' }))
-      await repo.putVersion(makeVersion({ id: 'v1', recipeId: 'r1', tags: ['快手菜'] }))
-      await repo.putRecipe(makeRecipe({ id: 'r2', currentVersionId: 'v2' }))
-      await repo.putVersion(makeVersion({ id: 'v2', recipeId: 'r2', tags: ['下饭菜'] }))
-
-      await repo.softDeleteRecipe('r2')
-
-      const tags = await repo.getAllTags()
-      expect(tags).toEqual(['快手菜'])
     })
   })
 

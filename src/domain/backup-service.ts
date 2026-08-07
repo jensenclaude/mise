@@ -133,7 +133,6 @@ function isValidVersion(item: unknown): item is RecipeVersion {
     isNullableString(item.description) &&
     Array.isArray(item.ingredients) &&
     Array.isArray(item.steps) &&
-    Array.isArray(item.tags) &&
     Array.isArray(item.coverImageRefs) &&
     isNullableNumber(item.cookingTime) &&
     isNullableString(item.note) &&

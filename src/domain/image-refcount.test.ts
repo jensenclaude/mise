@@ -24,7 +24,6 @@ function makeVersion(recipeId: string, coverRef?: ImageReference): RecipeVersion
     description: null,
     ingredients: [],
     steps: [],
-    tags: [],
     coverImageRefs: coverRef ? [coverRef] : [],
     cookingTime: null,
     difficulty: null,

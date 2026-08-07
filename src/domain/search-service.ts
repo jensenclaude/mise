@@ -1,8 +1,7 @@
-/** 搜索可匹配的全部字段——菜名、食材、标签、收藏夹名、attempt 叙述。 */
+/** 搜索可匹配的全部字段——菜名、食材、收藏夹名、attempt 叙述。 */
 export interface SearchableFields {
   title: string
   ingredientNames: string[]
-  tags: string[]
   collectionNames: string[]
   attemptNarratives: string[]
 }
@@ -10,7 +9,7 @@ export interface SearchableFields {
 /**
  * 判断菜谱的可搜索字段是否匹配搜索词。
  *
- * 匹配范围：菜名、食材名、标签、收藏夹名、CookingAttempt 叙述。
+ * 匹配范围：菜名、食材名、收藏夹名、CookingAttempt 叙述。
  * 匹配规则：子串、忽略大小写、忽略首尾空白。
  * 空搜索词（trim 后为空）始终返回 true。
  */
@@ -19,7 +18,6 @@ export function matchesQuery(fields: SearchableFields, query: string): boolean {
   if (!q) return true
   if (fields.title.toLowerCase().includes(q)) return true
   if (fields.ingredientNames.some((n) => n.toLowerCase().includes(q))) return true
-  if (fields.tags.some((t) => t.toLowerCase().includes(q))) return true
   if (fields.collectionNames.some((c) => c.toLowerCase().includes(q))) return true
   if (fields.attemptNarratives.some((n) => n?.toLowerCase().includes(q))) return true
   return false

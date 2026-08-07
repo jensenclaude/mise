@@ -21,7 +21,6 @@ export interface RecipeVersion {
   description: string | null
   ingredients: Ingredient[]
   steps: Step[]
-  tags: string[]
   coverImageRefs: ImageReference[]
   cookingTime: number | null // 分钟
   difficulty: 'easy' | 'medium' | 'hard' | null

@@ -12,7 +12,6 @@ const props = defineProps<{
   mode: 'create' | 'edit'
   initialData?: RecipeFormData
   classifications: Classification[]
-  existingTags: string[]
   repo: Repository
   defaultClassificationId?: string | null
 }>()
@@ -39,7 +38,6 @@ function emptyForm(): RecipeFormData {
     ingredients: [],
     steps: [],
     classificationId: null,
-    tags: [],
     cookingTime: null,
     difficulty: null,
     note: null,
@@ -110,49 +108,6 @@ function removeStep(index: number) {
   form.value.steps.forEach((s, i) => (s.order = i + 1))
 }
 
-// ── 标签输入 ─────────────────────────────────────────────
-
-const tagInput = ref('')
-const showTagSuggestions = ref(false)
-
-const tagSuggestions = computed(() => {
-  const q = tagInput.value.trim().toLowerCase()
-  if (!q) return []
-  return props.existingTags
-    .filter((t) => t.toLowerCase().includes(q) && !form.value.tags.includes(t))
-    .slice(0, 5)
-})
-
-function addTag(tag: string) {
-  const trimmed = tag.trim()
-  if (trimmed && !form.value.tags.includes(trimmed)) {
-    form.value.tags.push(trimmed)
-  }
-  tagInput.value = ''
-  showTagSuggestions.value = false
-}
-
-function removeTag(index: number) {
-  form.value.tags.splice(index, 1)
-}
-
-function onTagInputKeydown(e: KeyboardEvent) {
-  if (e.key === 'Enter' || e.key === ',') {
-    e.preventDefault()
-    if (tagInput.value.trim()) {
-      addTag(tagInput.value)
-    }
-  } else if (e.key === 'Backspace' && !tagInput.value && form.value.tags.length > 0) {
-    form.value.tags.pop()
-  }
-}
-
-function onTagInputBlur() {
-  setTimeout(() => {
-    showTagSuggestions.value = false
-  }, 200)
-}
-
 // ── beforeunload 拦截 ───────────────────────────────────
 // 编辑模式无返回按钮，必须保存或取消才能离开。刷新/关闭页面也拦截。
 
@@ -193,7 +148,6 @@ function toPlainData(data: RecipeFormData): RecipeFormData {
       imageRefs: s.imageRefs.map((r) => ({ assetId: r.assetId, caption: r.caption })),
     })),
     classificationId: data.classificationId,
-    tags: [...data.tags],
     cookingTime: typeof data.cookingTime === 'number' ? data.cookingTime : null,
     difficulty: data.difficulty,
     note: data.note === '' ? null : data.note,
@@ -312,29 +266,6 @@ function handleSubmit() {
         <ImageInput v-model="stepImages[i]" kind="step" label="步骤图" @preview="emit('previewImage', $event)" />
       </div>
       <button class="btn-add" @click="addStep">+ 添加步骤</button>
-    </div>
-
-    <!-- 标签 -->
-    <div class="field">
-      <label class="field-label">标签</label>
-      <div class="tag-list">
-        <span v-for="(tag, i) in form.tags" :key="i" class="tag-chip">
-          {{ tag }}
-          <button class="tag-remove" @click="removeTag(i)">✕</button>
-        </span>
-      </div>
-      <input
-        v-model="tagInput"
-        type="text"
-        placeholder="输入标签后回车"
-        class="text-input"
-        @keydown="onTagInputKeydown"
-        @focus="showTagSuggestions = true"
-        @blur="onTagInputBlur"
-      />
-      <ul v-if="showTagSuggestions && tagSuggestions.length > 0" class="tag-suggestions">
-        <li v-for="s in tagSuggestions" :key="s" @mousedown.prevent="addTag(s)">{{ s }}</li>
-      </ul>
     </div>
 
     <!-- 烹饪时间 -->
@@ -652,65 +583,6 @@ function handleSubmit() {
   font-size: 14px;
   margin-bottom: 8px;
   font-style: italic;
-}
-
-.tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.tag-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--bg-surface);
-  color: var(--accent-warm);
-  padding: 3px 10px;
-  border-radius: var(--radius-full);
-  font-size: 13px;
-  border: 1px solid var(--border-subtle);
-}
-
-.tag-remove {
-  background: none;
-  border: none;
-  color: var(--accent-warm);
-  cursor: pointer;
-  font-size: 12px;
-  padding: 0;
-  line-height: 1;
-  opacity: 0.7;
-}
-
-.tag-remove:hover {
-  opacity: 1;
-  color: var(--danger);
-}
-
-.tag-suggestions {
-  list-style: none;
-  margin: 4px 0 0;
-  padding: 4px 0;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  position: relative;
-  z-index: 10;
-  box-shadow: var(--shadow-md);
-}
-
-.tag-suggestions li {
-  padding: 6px 12px;
-  cursor: pointer;
-  font-size: 14px;
-  color: var(--text-primary);
-}
-
-.tag-suggestions li:hover {
-  background: var(--bg-hover);
-  color: var(--accent-primary);
 }
 
 .form-actions {
