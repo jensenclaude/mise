@@ -58,6 +58,11 @@ function now(): string {
   return new Date().toISOString()
 }
 
+/** 版本内容是否变化（排除 updatedAt）——只改分类时内容不变，不算有效编辑，不更新 lastModifiedAt。 */
+function contentChanged(old: RecipeVersion, neu: RecipeVersion): boolean {
+  return JSON.stringify({ ...old, updatedAt: '' }) !== JSON.stringify({ ...neu, updatedAt: '' })
+}
+
 // ── 领域服务 ─────────────────────────────────────────────
 
 /**
@@ -245,7 +250,7 @@ export async function updateRecipe(
   const updatedRecipe: Recipe = {
     ...recipe,
     classificationId: data.classificationId,
-    lastModifiedAt: timestamp,
+    lastModifiedAt: contentChanged(version, updatedVersion) ? timestamp : recipe.lastModifiedAt,
   }
 
   await repo.putRecipe(updatedRecipe)

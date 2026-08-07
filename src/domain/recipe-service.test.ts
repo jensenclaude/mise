@@ -130,6 +130,27 @@ describe('RecipeService', () => {
       const versions = await repo.getVersionsByRecipe(recipe.id)
       expect(versions).toHaveLength(1)
     })
+
+    it('只改分类不更新 lastModifiedAt', async () => {
+      await repo.putClassification(makeClassification({ id: 'cat-1' }))
+      await repo.putClassification(makeClassification({ id: 'cat-2' }))
+      const { recipe } = await createRecipe(repo, fullFormData({ classificationId: 'cat-1' }))
+      const before = (await repo.getRecipe(recipe.id))!.lastModifiedAt
+      await new Promise((r) => setTimeout(r, 10))
+      // 只改分类，内容完全不变
+      await updateRecipe(repo, recipe.id, fullFormData({ classificationId: 'cat-2' }))
+      const after = (await repo.getRecipe(recipe.id))!.lastModifiedAt
+      expect(after).toBe(before)
+    })
+
+    it('改内容更新 lastModifiedAt', async () => {
+      const { recipe } = await createRecipe(repo, fullFormData())
+      const before = (await repo.getRecipe(recipe.id))!.lastModifiedAt
+      await new Promise((r) => setTimeout(r, 10))
+      await updateRecipe(repo, recipe.id, fullFormData({ title: '改名了' }))
+      const after = (await repo.getRecipe(recipe.id))!.lastModifiedAt
+      expect(after).not.toBe(before)
+    })
   })
 
   // ── 切片 3：软删后不在正常列表 ──
