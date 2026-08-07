@@ -142,7 +142,7 @@ const displayRecipes = computed<RecipeListItem[]>(() => {
   return directRecipes.value
 })
 
-// ── 排序：分类节点与菜谱统一 A→Z 交错排序 ──────────────
+// ── 排序：目录项在前，recipe 在后，各自按 A→Z 或 Z→A 排序 ──
 
 /** 混合列表项——收藏夹节点、分类节点或菜谱项，统一接口：id、name、可重命名、可删除。 */
 interface MixedItem {
@@ -155,10 +155,14 @@ interface MixedItem {
 }
 
 const mixedList = computed<MixedItem[]>(() => {
+  // 辅助：按 sortOrder 排序
+  const sortByOrder = (items: MixedItem[]): MixedItem[] =>
+    items.sort((a, b) => compareTitles(a.name, b.name, props.sortOrder))
+
   if (props.listMode === 'collection') {
     // ── 收藏夹模式 ──
     if (props.currentCollectionId) {
-      // 进入某收藏夹：只显示该收藏夹里的菜谱
+      // 进入某收藏夹：只有 recipe，无子目录
       const recipes: MixedItem[] = props.items
         .filter((item) => item.recipe.collectionIds.includes(props.currentCollectionId!))
         .map((item) => ({
@@ -167,7 +171,7 @@ const mixedList = computed<MixedItem[]>(() => {
           type: 'recipe' as const,
           item,
         }))
-      return recipes.sort((a, b) => compareTitles(a.name, b.name, props.sortOrder))
+      return sortByOrder(recipes)
     }
     // 收藏夹根级：收藏夹节点 + 未归任何收藏夹的菜谱
     const cols: MixedItem[] = props.collections.map((c) => ({
@@ -184,11 +188,9 @@ const mixedList = computed<MixedItem[]>(() => {
         type: 'recipe' as const,
         item,
       }))
-    return [...cols, ...recipes].sort((a, b) =>
-      compareTitles(a.name, b.name, props.sortOrder),
-    )
+    return [...sortByOrder(cols), ...sortByOrder(recipes)]
   }
-  // ── 分类模式：只有分类节点 + 菜谱（不含收藏夹节点）──
+  // ── 分类模式：分类节点在前 + recipe 在后 ──
   const cats: MixedItem[] = childClassifications.value.map((c) => ({
     id: c.id,
     name: c.name,
@@ -201,9 +203,7 @@ const mixedList = computed<MixedItem[]>(() => {
     type: 'recipe' as const,
     item,
   }))
-  return [...cats, ...recipes].sort((a, b) =>
-    compareTitles(a.name, b.name, props.sortOrder),
-  )
+  return [...sortByOrder(cats), ...sortByOrder(recipes)]
 })
 
 // ── 搜索框 ───────────────────────────────────────────────
@@ -576,7 +576,7 @@ function navigateTo(id: string | null) {
 
     <!-- 内联新建分类输入项（仅分类模式） -->
     <div v-if="listMode === 'classification' && isCreatingClassification" class="new-classification-item">
-      <span class="folder-icon">📁</span>
+      <span class="classification-bar"></span>
       <input
         ref="newClassificationInput"
         v-model="newClassificationName"
@@ -591,7 +591,7 @@ function navigateTo(id: string | null) {
 
     <!-- 内联新建收藏夹输入项（仅收藏夹模式根级） -->
     <div v-if="listMode === 'collection' && !currentCollectionId && isCreatingCollection" class="new-classification-item">
-      <span class="folder-icon">⭐</span>
+      <span class="classification-bar collection-bar"></span>
       <input
         ref="newCollectionInput"
         v-model="newCollectionName"
@@ -621,10 +621,10 @@ function navigateTo(id: string | null) {
         @click="entry.type === 'classification' ? enterClassification(entry.id) : entry.type === 'collection' ? emit('enterCollection', entry.id) : emit('select', entry.id)"
       >
         <template v-if="entry.type === 'classification'">
-          <span class="folder-icon">📁</span>
+          <span class="classification-bar"></span>
         </template>
         <template v-else-if="entry.type === 'collection'">
-          <span class="folder-icon">⭐</span>
+          <span class="classification-bar collection-bar"></span>
         </template>
 
         <!-- 重命名时显示输入框，否则显示名字 -->
@@ -1028,6 +1028,20 @@ function navigateTo(id: string | null) {
   font-size: 18px;
 }
 
+/* 分类/收藏夹项的绿色竖线指示 */
+.classification-bar {
+  display: inline-block;
+  width: 3px;
+  height: 20px;
+  background: var(--accent-primary);
+  border-radius: 2px;
+  margin-right: 10px;
+  flex-shrink: 0;
+}
+.collection-bar {
+  background: var(--accent-warm);
+}
+
 /* 内联新建分类/收藏夹输入项 */
 .new-classification-item {
   padding: 14px 16px;
@@ -1121,6 +1135,7 @@ function navigateTo(id: string | null) {
 }
 
 .classification-name {
+  font-family: var(--font-display);
   font-size: 16px;
   font-weight: 500;
   color: var(--text-primary);
@@ -1136,6 +1151,7 @@ function navigateTo(id: string | null) {
 }
 
 .recipe-title {
+  font-family: var(--font-display);
   font-size: 16px;
   font-weight: 500;
   color: var(--text-primary);
