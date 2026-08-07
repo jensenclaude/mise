@@ -3,7 +3,7 @@
   "description": "一道菜的完整可移植数字资产，对应 .recipe 文件内 recipe.json 的结构。承载该菜的全部 RecipeVersion、全部 CookingAttempt 及全部图片引用。参见 CONTEXT.md 与 docs/adr/0002-recipe-file-exports-full-history.md。",
 
   "type": "object",
-  "required": ["id", "currentVersionId", "versions", "createdAt"],
+  "required": ["id", "currentVersionId", "versions", "createdAt", "lastModifiedAt"],
   "additionalProperties": false,
 
   "properties": {
@@ -32,6 +32,12 @@
 
     "createdAt": {
       "description": "Recipe 首次创建时间（ISO 8601）。",
+      "type": "string",
+      "format": "date-time"
+    },
+
+    "lastModifiedAt": {
+      "description": "最近一次有效编辑时间（编辑保存/加版本/删版本），不含改分类、改收藏夹、烹饪记录。用于排序。ISO 8601。",
       "type": "string",
       "format": "date-time"
     },

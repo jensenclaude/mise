@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, nextTick } from 'vue'
-import { matchesQuery, compareTitles, type SortOrder } from '../domain/search-service'
+import { computed, ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { matchesQuery, compareItems, SORT_KEY_LABELS, SORT_KEYS, type SortConfig, type SortKey, type SortableItem } from '../domain/search-service'
 import type { RecipeListItem } from './RecipeList.vue'
 import type { Collection } from '../db'
 
@@ -8,17 +8,28 @@ const props = defineProps<{
   items: RecipeListItem[]
   collections: Collection[]
   searchQuery: string
-  sortOrder: SortOrder
+  sortConfig: SortConfig
 }>()
 
 const emit = defineEmits<{
   select: [recipeId: string]
   updateSearchQuery: [value: string]
-  updateSortOrder: [value: SortOrder]
+  updateSortConfig: [value: SortConfig]
   back: []
 }>()
 
-/** 搜索结果——全库匹配菜名+食材+标签+收藏夹名，按当前排序方向排列。 */
+function toSortable(item: RecipeListItem): SortableItem {
+  return {
+    id: item.recipe.id,
+    title: item.version.title,
+    createdAt: item.recipe.createdAt,
+    updatedAt: item.recipe.lastModifiedAt,
+    difficulty: item.version.difficulty,
+    cookingTime: item.version.cookingTime,
+  }
+}
+
+/** 搜索结果——全库匹配菜名+食材+收藏夹名，按当前排序配置排列。 */
 const results = computed(() => {
   const q = props.searchQuery
   if (!q.trim()) return []
@@ -37,20 +48,45 @@ const results = computed(() => {
         q,
       )
     })
-    .sort((a, b) => compareTitles(a.version.title, b.version.title, props.sortOrder))
+    .sort((a, b) => compareItems(toSortable(a), toSortable(b), props.sortConfig))
 })
 
 function onInput(e: Event) {
   emit('updateSearchQuery', (e.target as HTMLInputElement).value)
 }
 
+// ── 排序键菜单 ───────────────────────────────────────────
+const showSortKeyMenu = ref(false)
+
+function toggleSortKeyMenu() {
+  showSortKeyMenu.value = !showSortKeyMenu.value
+}
+
+function selectSortKey(key: SortKey) {
+  showSortKeyMenu.value = false
+  emit('updateSortConfig', { ...props.sortConfig, key })
+}
+
+function toggleSortDirection() {
+  emit('updateSortConfig', {
+    ...props.sortConfig,
+    direction: props.sortConfig.direction === 'asc' ? 'desc' : 'asc',
+  })
+}
+
+function closeMenus() {
+  showSortKeyMenu.value = false
+}
+
 const searchInput = ref<HTMLInputElement | null>(null)
 
 onMounted(() => {
+  document.addEventListener('click', closeMenus)
   nextTick(() => {
     searchInput.value?.focus()
   })
 })
+onUnmounted(() => document.removeEventListener('click', closeMenus))
 </script>
 
 <template>
@@ -70,13 +106,31 @@ onMounted(() => {
         class="search-input"
         @input="onInput"
       />
-      <button
-        class="sort-toggle"
-        :title="sortOrder === 'asc' ? '当前升序，点击切换降序' : '当前降序，点击切换升序'"
-        @click="emit('updateSortOrder', sortOrder === 'asc' ? 'desc' : 'asc')"
-      >
-        {{ sortOrder === 'asc' ? 'A→Z' : 'Z→A' }}
-      </button>
+      <div class="sort-bar">
+        <div class="sort-key-wrapper" @click.stop>
+          <button class="sort-key-btn" @click="toggleSortKeyMenu">
+            {{ SORT_KEY_LABELS[sortConfig.key] }} <span class="caret">▼</span>
+          </button>
+          <div v-if="showSortKeyMenu" class="sort-key-dropdown">
+            <button
+              v-for="key in SORT_KEYS"
+              :key="key"
+              class="sort-key-option"
+              :class="{ active: sortConfig.key === key }"
+              @click="selectSortKey(key)"
+            >
+              {{ SORT_KEY_LABELS[key] }}
+            </button>
+          </div>
+        </div>
+        <button
+          class="sort-dir-btn"
+          :title="sortConfig.direction === 'asc' ? '当前升序，点击切换降序' : '当前降序，点击切换升序'"
+          @click="toggleSortDirection"
+        >
+          {{ sortConfig.direction === 'asc' ? '↑' : '↓' }}
+        </button>
+      </div>
     </div>
 
     <!-- 结果列表 -->
@@ -166,8 +220,18 @@ onMounted(() => {
   box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
 }
 
-.sort-toggle {
-  padding: 12px 14px;
+.sort-bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.sort-key-wrapper {
+  position: relative;
+}
+
+.sort-key-btn {
+  padding: 12px 12px;
   border: 1px solid var(--border-default);
   border-radius: var(--radius-full);
   background: var(--bg-elevated);
@@ -178,7 +242,73 @@ onMounted(() => {
   font-family: inherit;
 }
 
-.sort-toggle:hover {
+.sort-key-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-focus);
+}
+
+.caret {
+  font-size: 10px;
+  opacity: 0.7;
+  margin-left: 2px;
+}
+
+.sort-key-dropdown {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 4px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  z-index: 60;
+  min-width: 120px;
+  overflow: hidden;
+  transform-origin: top right;
+  animation: dropdownIn 200ms var(--ease-out);
+}
+
+@keyframes dropdownIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.sort-key-option {
+  display: block;
+  width: 100%;
+  padding: 8px 16px;
+  background: none;
+  border: none;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--text-primary);
+}
+
+.sort-key-option:hover {
+  background: var(--bg-hover);
+}
+
+.sort-key-option.active {
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.sort-dir-btn {
+  padding: 12px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  background: var(--bg-elevated);
+  font-size: 16px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.sort-dir-btn:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
   border-color: var(--border-focus);

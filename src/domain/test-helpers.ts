@@ -20,6 +20,7 @@ export function makeRecipe(overrides: Partial<Recipe> = {}): Recipe {
     classificationId: null,
     collectionIds: [],
     createdAt: '2026-01-01T00:00:00.000Z',
+    lastModifiedAt: '2026-01-01T00:00:00.000Z',
     deletedAt: null,
     ...overrides,
   }

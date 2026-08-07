@@ -9,6 +9,7 @@ export interface Recipe {
   classificationId: string | null
   collectionIds: string[]
   createdAt: string
+  lastModifiedAt: string // 最近一次有效编辑（编辑保存/加版本/删版本）的时间
   deletedAt: string | null // 非 null = 已软删，进入 TrashBin
 }
 

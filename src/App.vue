@@ -17,7 +17,7 @@ import { exportRecipe, parseRecipeFile, importRecipe, recipeFileName } from './d
 import { clearImageCache } from './image-cache'
 import { showConfirm, showAlert } from './composables/useDialog'
 import type { TrashItem } from './domain/repository'
-import type { SortOrder } from './domain/search-service'
+import type { SortConfig } from './domain/search-service'
 import RecipeList, { type RecipeListItem } from './components/RecipeList.vue'
 import RecipeForm from './components/RecipeForm.vue'
 import RecipeDetail from './components/RecipeDetail.vue'
@@ -46,7 +46,7 @@ const currentClassificationId = ref<string | null>(null)
 const currentCollectionId = ref<string | null>(null)
 const listMode = ref<'classification' | 'collection' | 'library'>('classification')
 const searchQuery = ref('')
-const sortOrder = ref<SortOrder>('asc')
+const sortConfig = ref<SortConfig>({ key: 'title', direction: 'asc' })
 const createDefaultClassificationId = ref<string | null>(null)
 const createDefaultCollectionId = ref<string | null>(null)
 
@@ -229,8 +229,8 @@ function updateSearchQuery(value: string) {
   searchQuery.value = value
 }
 
-function updateSortOrder(value: SortOrder) {
-  sortOrder.value = value
+function updateSortConfig(value: SortConfig) {
+  sortConfig.value = value
 }
 
 function clearSearch() {
@@ -347,11 +347,21 @@ async function handleCreateVersion(recipeId: string) {
   view.value = 'edit'
 }
 
-/** 删除非当前版本——确认 + repo.deleteVersion + 刷新。 */
+/** 删除非当前版本——确认 + repo.deleteVersion + 更新最近修改时间 + 刷新。 */
 async function handleDeleteVersion(versionId: string) {
+  const version = versions.value.get(versionId)
   await repo.deleteVersion(versionId)
   clearImageCache()
+  // 删除版本是有效编辑，更新菜谱最近修改时间
+  const recipeId = version?.recipeId ?? selectedRecipeId.value
+  if (recipeId) {
+    const recipe = await repo.getRecipe(recipeId)
+    if (recipe) {
+      await repo.putRecipe({ ...recipe, lastModifiedAt: new Date().toISOString() })
+    }
+  }
   await refreshSelectedVersion()
+  await loadData()
 }
 
 // ── 回收站 ───────────────────────────────────────────────
@@ -538,14 +548,14 @@ async function handleImportRecipeFile(event: Event) {
         :list-mode="listMode"
         :repo="repo"
         :search-query="searchQuery"
-        :sort-order="sortOrder"
+        :sort-config="sortConfig"
         @select="showDetail"
         @create-recipe="showCreate"
         @enter-classification="navigateToClassification"
         @enter-collection="enterCollectionDetail"
         @navigate="navigateToClassification"
         @update-search-query="updateSearchQuery"
-        @update-sort-order="updateSortOrder"
+        @update-sort-config="updateSortConfig"
         @enter-search="enterSearch"
         @classifications-changed="loadData"
         @collections-changed="loadData"
@@ -606,10 +616,10 @@ async function handleImportRecipeFile(event: Event) {
       :items="listItems"
       :collections="collections"
       :search-query="searchQuery"
-      :sort-order="sortOrder"
+      :sort-config="sortConfig"
       @select="showDetail"
       @update-search-query="updateSearchQuery"
-      @update-sort-order="updateSortOrder"
+      @update-sort-config="updateSortConfig"
       @back="clearSearch"
     />
 
@@ -709,7 +719,7 @@ async function handleImportRecipeFile(event: Event) {
   --shadow-lg: 0 8px 32px rgba(0,0,0,0.5);
 
   /* 字体 */
-  --font-display: Georgia, 'Times New Roman', serif;
+  --font-display: Georgia, 'Songti SC', 'STSong', 'Source Han Serif SC', 'Noto Serif SC', serif;
   --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
   /* 圆角 */

@@ -42,3 +42,89 @@ export function compareTitles(a: string, b: string, order: SortOrder): number {
   return order === 'asc' ? cmp : -cmp
 }
 
+// ── 多键排序 ─────────────────────────────────────────────
+
+/** 排序键。title=菜名，createdAt=菜谱创建时间（不变），updatedAt=当前版本最近修改时间，difficulty=难度，cookingTime=耗时。 */
+export type SortKey = 'title' | 'createdAt' | 'updatedAt' | 'difficulty' | 'cookingTime'
+
+/** 排序配置：键 + 方向。 */
+export interface SortConfig {
+  key: SortKey
+  direction: SortOrder
+}
+
+/** 可排序的菜谱项——由 RecipeListItem 适配而来。 */
+export interface SortableItem {
+  id: string
+  title: string
+  createdAt: string
+  updatedAt: string
+  difficulty: 'easy' | 'medium' | 'hard' | null
+  cookingTime: number | null
+}
+
+/** 排序键的中文显示名。 */
+export const SORT_KEY_LABELS: Record<SortKey, string> = {
+  title: '名称',
+  createdAt: '创建时间',
+  updatedAt: '修改时间',
+  difficulty: '难度',
+  cookingTime: '耗时',
+}
+
+/** 全部排序键（UI 顺序）。 */
+export const SORT_KEYS: SortKey[] = ['title', 'createdAt', 'updatedAt', 'difficulty', 'cookingTime']
+
+const DIFFICULTY_ORDER: Record<'easy' | 'medium' | 'hard', number> = {
+  easy: 1,
+  medium: 2,
+  hard: 3,
+}
+
+function keyValue(item: SortableItem, key: SortKey): string | number | null {
+  switch (key) {
+    case 'title': return item.title
+    case 'createdAt': return item.createdAt
+    case 'updatedAt': return item.updatedAt
+    case 'difficulty': return item.difficulty ? DIFFICULTY_ORDER[item.difficulty] : null
+    case 'cookingTime': return item.cookingTime
+  }
+}
+
+/**
+ * 多级排序比较：主键 → 菜名（同方向）→ id（同方向）。
+ * 主键为 difficulty/cookingTime 且值为 null 时，null 恒排末尾（不随方向反转）。
+ */
+export function compareItems(a: SortableItem, b: SortableItem, config: SortConfig): number {
+  const dir = config.direction === 'asc' ? 1 : -1
+  const key = config.key
+
+  // ── 主键 ──
+  const av = keyValue(a, key)
+  const bv = keyValue(b, key)
+  if (av === null && bv === null) {
+    // 都为 null，交给 tie-break
+  } else if (av === null) {
+    return 1 // a 恒排后
+  } else if (bv === null) {
+    return -1 // b 恒排后
+  } else {
+    let cmp: number
+    if (key === 'title') {
+      cmp = a.title.localeCompare(b.title, 'zh', { numeric: true, sensitivity: 'base' })
+    } else if (typeof av === 'string') {
+      cmp = av < bv ? -1 : av > bv ? 1 : 0
+    } else {
+      cmp = (av as number) - (bv as number)
+    }
+    if (cmp !== 0) return cmp * dir
+  }
+
+  // ── tie-break：菜名（同方向）──
+  const titleCmp = a.title.localeCompare(b.title, 'zh', { numeric: true, sensitivity: 'base' })
+  if (titleCmp !== 0) return titleCmp * dir
+
+  // ── tie-break：id（同方向）──
+  return (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) * dir
+}
+

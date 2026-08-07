@@ -19,7 +19,8 @@ function close() {
 function onWheel(e: WheelEvent) {
   e.preventDefault()
   const delta = e.deltaY > 0 ? -0.15 : 0.15
-  scale.value = Math.min(5, Math.max(0.3, scale.value + delta))
+  // 上限 1：放大不超过原始显示尺寸（已 contain 在屏幕内），避免溢出全屏
+  scale.value = Math.min(1, Math.max(0.3, scale.value + delta))
 }
 
 function onKeydown(e: KeyboardEvent) {

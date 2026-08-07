@@ -49,9 +49,9 @@ const versionLabel = computed(() => `v${props.version.versionNumber}`)
 /** 版本按钮是否显眼（多于一个版本时加提示色）。 */
 const versionButtonActive = computed(() => props.versions.length > 1)
 
-/** 取版本号前缀 v1/v2… */
+/** 取版本号前缀 V1/V2… */
 function versionTag(v: RecipeVersion): string {
-  return `v${v.versionNumber}`
+  return `V${v.versionNumber}`
 }
 
 /** 取版本的创建日期（YYYY-MM-DD）。 */
@@ -245,7 +245,7 @@ async function toggleCollection(colId: string) {
       <span v-if="version.cookingTime !== null" class="meta-item">
         烹饪时间：{{ version.cookingTime }} 分钟
       </span>
-      <span v-if="version.difficulty" class="meta-item">
+      <span v-if="version.difficulty" class="meta-item" :class="`difficulty-${version.difficulty}`">
         难度：{{ DIFFICULTY_LABELS[version.difficulty] }}
       </span>
       <span class="meta-item meta-count">做过 {{ attempts.length }} 次</span>
@@ -526,9 +526,10 @@ async function toggleCollection(colId: string) {
 }
 
 .version-tag {
-  font-weight: 500;
-  font-size: 14px;
-  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--accent-primary);
   min-width: 28px;
 }
 
@@ -616,6 +617,19 @@ async function toggleCollection(colId: string) {
   background: var(--bg-surface);
   padding: 3px 10px;
   border-radius: var(--radius-full);
+}
+
+.difficulty-easy {
+  background: rgba(76, 175, 80, 0.15);
+  color: var(--accent-primary);
+}
+.difficulty-medium {
+  background: rgba(232, 181, 99, 0.15);
+  color: var(--accent-warm);
+}
+.difficulty-hard {
+  background: rgba(229, 115, 115, 0.15);
+  color: var(--danger);
 }
 
 .meta-count {

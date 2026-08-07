@@ -141,6 +141,7 @@ export async function createRecipe(
     classificationId: data.classificationId,
     collectionIds,
     createdAt: timestamp,
+    lastModifiedAt: timestamp,
     deletedAt: null,
   }
 
@@ -244,6 +245,7 @@ export async function updateRecipe(
   const updatedRecipe: Recipe = {
     ...recipe,
     classificationId: data.classificationId,
+    lastModifiedAt: timestamp,
   }
 
   await repo.putRecipe(updatedRecipe)
@@ -299,7 +301,7 @@ export async function createVersion(
   }
 
   await repo.putVersion(newVersion)
-  await repo.putRecipe({ ...recipe, currentVersionId: newVersion.id })
+  await repo.putRecipe({ ...recipe, currentVersionId: newVersion.id, lastModifiedAt: timestamp })
 
   return newVersion
 }

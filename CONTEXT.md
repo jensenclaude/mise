@@ -7,7 +7,7 @@
 ### 核心三角
 
 **Recipe**:
-一道菜的稳定身份与归属，持有该菜的多个版本。Recipe 上有一个 currentVersion 指针，指向用户当前主线在用的 RecipeVersion——新建版本时 current 切到新版本，用户手动切换版本时 current 跟随，打开一道菜即展示其 currentVersion。删除 current 版本时 current 回退到上一个版本；导入 .recipe 时 current 指向最新版本号。
+一道菜的稳定身份与归属，持有该菜的多个版本。Recipe 上有一个 currentVersion 指针，指向用户当前主线在用的 RecipeVersion——新建版本时 current 切到新版本，用户手动切换版本时 current 跟随，打开一道菜即展示其 currentVersion。删除 current 版本时 current 回退到上一个版本；导入 .recipe 时 current 指向最新版本号。Recipe 还记录 lastModifiedAt（最近一次有效编辑时间）——编辑保存、加版本、删版本会更新；改分类、改收藏夹、烹饪记录不算有效编辑，不更新。用于"最近修改"排序。
 _Avoid_: 菜单（菜单是整个 app，不是单道菜）
 
 **RecipeVersion**:

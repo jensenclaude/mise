@@ -2,7 +2,7 @@
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import type { Recipe, RecipeVersion, Classification, Collection } from '../db'
 import type { Repository } from '../domain/repository'
-import { compareTitles, type SortOrder } from '../domain/search-service'
+import { compareTitles, compareItems, SORT_KEY_LABELS, SORT_KEYS, type SortOrder, type SortConfig, type SortKey, type SortableItem } from '../domain/search-service'
 import {
   countSubtree,
   createSubClassification,
@@ -11,6 +11,8 @@ import {
 import { trashClassification } from '../domain/trash-service'
 import { createCollection, renameCollection, deleteCollection } from '../domain/collection-service'
 import { showConfirm } from '../composables/useDialog'
+import LazyImage from './LazyImage.vue'
+import { DIFFICULTY_LABELS } from '../domain/recipe-service'
 
 export interface RecipeListItem {
   recipe: Recipe
@@ -25,7 +27,7 @@ const props = withDefaults(defineProps<{
   currentCollectionId?: string | null
   repo: Repository
   searchQuery: string
-  sortOrder: SortOrder
+  sortConfig: SortConfig
   listMode?: 'classification' | 'collection' | 'library'
 }>(), {
   listMode: 'classification',
@@ -39,7 +41,7 @@ const emit = defineEmits<{
   enterCollection: [collectionId: string]
   navigate: [classificationId: string | null]
   updateSearchQuery: [value: string]
-  updateSortOrder: [value: SortOrder]
+  updateSortConfig: [value: SortConfig]
   enterSearch: []
   classificationsChanged: []
   collectionsChanged: []
@@ -137,10 +139,28 @@ interface MixedItem {
   item?: RecipeListItem
 }
 
+/** 把 RecipeListItem 适配为可排序项。 */
+function toSortable(item: RecipeListItem): SortableItem {
+  return {
+    id: item.recipe.id,
+    title: item.version.title,
+    createdAt: item.recipe.createdAt,
+    updatedAt: item.recipe.lastModifiedAt,
+    difficulty: item.version.difficulty,
+    cookingTime: item.version.cookingTime,
+  }
+}
+
 const mixedList = computed<MixedItem[]>(() => {
-  // 辅助：按 sortOrder 排序
-  const sortByOrder = (items: MixedItem[]): MixedItem[] =>
-    items.sort((a, b) => compareTitles(a.name, b.name, props.sortOrder))
+  // 目录项（分类/收藏夹）按名称排序
+  const sortDirs = (items: MixedItem[]): MixedItem[] =>
+    items.sort((a, b) => compareTitles(a.name, b.name, props.sortConfig.direction))
+  // 菜谱项按 sortConfig（主键→菜名→id）排序
+  const sortRecipes = (items: MixedItem[]): MixedItem[] =>
+    items.sort((a, b) => {
+      if (!a.item || !b.item) return 0
+      return compareItems(toSortable(a.item), toSortable(b.item), props.sortConfig)
+    })
 
   if (props.listMode === 'library') {
     // ── 库模式：所有菜谱 ──
@@ -150,7 +170,7 @@ const mixedList = computed<MixedItem[]>(() => {
       type: 'recipe' as const,
       item,
     }))
-    return sortByOrder(recipes)
+    return sortRecipes(recipes)
   }
   if (props.listMode === 'collection') {
     // ── 收藏夹模式 ──
@@ -164,7 +184,7 @@ const mixedList = computed<MixedItem[]>(() => {
           type: 'recipe' as const,
           item,
         }))
-      return sortByOrder(recipes)
+      return sortRecipes(recipes)
     }
     // 收藏夹根级：只显示收藏夹节点——菜谱只存在于收藏夹内
     const cols: MixedItem[] = props.collections.map((c) => ({
@@ -173,7 +193,7 @@ const mixedList = computed<MixedItem[]>(() => {
       type: 'collection' as const,
       collection: c,
     }))
-    return sortByOrder(cols)
+    return sortDirs(cols)
   }
   // ── 分类模式：分类节点在前 + recipe 在后 ──
   const cats: MixedItem[] = childClassifications.value.map((c) => ({
@@ -188,7 +208,7 @@ const mixedList = computed<MixedItem[]>(() => {
     type: 'recipe' as const,
     item,
   }))
-  return [...sortByOrder(cats), ...sortByOrder(recipes)]
+  return [...sortDirs(cats), ...sortRecipes(recipes)]
 })
 
 /** 返回上级目录：分类模式下找父分类，收藏夹模式下回收藏夹根级。 */
@@ -197,6 +217,12 @@ function goUp() {
     const current = props.classifications.find((c) => c.id === props.currentClassificationId)
     emit('navigate', current?.parentId ?? null)
   }
+}
+
+// ── 难度标签 ───────────────────────────────────────────────
+
+function difficultyLabel(d: 'easy' | 'medium' | 'hard' | null): string {
+  return d ? DIFFICULTY_LABELS[d] : ''
 }
 
 // ── 搜索框 ───────────────────────────────────────────────
@@ -215,11 +241,32 @@ function toggleItemMenu(id: string) {
 
 function closeItemMenu() {
   openMenuId.value = null
+  showSortKeyMenu.value = false
 }
 
-// 点击空白处关闭⋯菜单（菜单 wrapper 有 @click.stop，点击菜单内不会误触）
+// 点击空白处关闭⋯菜单与排序键菜单（菜单 wrapper 有 @click.stop，点击菜单内不会误触）
 onMounted(() => document.addEventListener('click', closeItemMenu))
 onUnmounted(() => document.removeEventListener('click', closeItemMenu))
+
+// ── 排序键菜单 ───────────────────────────────────────────
+
+const showSortKeyMenu = ref(false)
+
+function toggleSortKeyMenu() {
+  showSortKeyMenu.value = !showSortKeyMenu.value
+}
+
+function selectSortKey(key: SortKey) {
+  showSortKeyMenu.value = false
+  emit('updateSortConfig', { ...props.sortConfig, key })
+}
+
+function toggleSortDirection() {
+  emit('updateSortConfig', {
+    ...props.sortConfig,
+    direction: props.sortConfig.direction === 'asc' ? 'desc' : 'asc',
+  })
+}
 
 // ── 项级重命名（内联编辑列表项名）────────────────────────
 
@@ -480,13 +527,31 @@ function navigateTo(id: string | null) {
         @input="onSearchInput"
         @focus="emit('enterSearch')"
       />
-      <button
-        class="sort-toggle"
-        :title="sortOrder === 'asc' ? '当前升序，点击切换降序' : '当前降序，点击切换升序'"
-        @click="emit('updateSortOrder', sortOrder === 'asc' ? 'desc' : 'asc')"
-      >
-        {{ sortOrder === 'asc' ? 'A→Z' : 'Z→A' }}
-      </button>
+      <div class="sort-bar">
+        <div class="sort-key-wrapper" @click.stop>
+          <button class="sort-key-btn" @click="toggleSortKeyMenu">
+            {{ SORT_KEY_LABELS[sortConfig.key] }} <span class="caret">▼</span>
+          </button>
+          <div v-if="showSortKeyMenu" class="sort-key-dropdown">
+            <button
+              v-for="key in SORT_KEYS"
+              :key="key"
+              class="sort-key-option"
+              :class="{ active: sortConfig.key === key }"
+              @click="selectSortKey(key)"
+            >
+              {{ SORT_KEY_LABELS[key] }}
+            </button>
+          </div>
+        </div>
+        <button
+          class="sort-dir-btn"
+          :title="sortConfig.direction === 'asc' ? '当前升序，点击切换降序' : '当前降序，点击切换升序'"
+          @click="toggleSortDirection"
+        >
+          {{ sortConfig.direction === 'asc' ? '↑' : '↓' }}
+        </button>
+      </div>
     </div>
 
     <!-- 新建按钮行 -->
@@ -630,7 +695,29 @@ function navigateTo(id: string | null) {
         <template v-else>
           <span v-if="entry.type === 'classification'" class="classification-name">{{ entry.name }}</span>
           <span v-else-if="entry.type === 'collection'" class="classification-name">{{ entry.name }}</span>
-          <span v-else class="recipe-title">{{ entry.name }}</span>
+          <template v-else>
+            <LazyImage
+              v-if="entry.item && entry.item.version.coverImageRefs[0]"
+              :asset-id="entry.item.version.coverImageRefs[0].assetId"
+              :repo="repo"
+              alt="封面"
+              width="56px"
+              height="56px"
+              class="recipe-cover"
+            />
+            <div v-else class="recipe-cover recipe-cover-empty"></div>
+            <div class="recipe-info">
+              <span class="recipe-title">{{ entry.name }}</span>
+              <div class="recipe-meta">
+                <span v-if="entry.item && entry.item.version.difficulty" class="meta-chip" :class="`meta-chip-${entry.item.version.difficulty}`">
+                  {{ difficultyLabel(entry.item.version.difficulty) }}
+                </span>
+                <span v-if="entry.item && entry.item.version.cookingTime" class="meta-text">
+                  {{ entry.item.version.cookingTime }} 分钟
+                </span>
+              </div>
+            </div>
+          </template>
         </template>
 
         <!-- 项级⋯菜单 -->
@@ -726,8 +813,18 @@ function navigateTo(id: string | null) {
   box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
 }
 
-.sort-toggle {
-  padding: 10px 14px;
+.sort-bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.sort-key-wrapper {
+  position: relative;
+}
+
+.sort-key-btn {
+  padding: 10px 12px;
   border: 1px solid var(--border-default);
   border-radius: var(--radius-full);
   background: var(--bg-elevated);
@@ -738,7 +835,68 @@ function navigateTo(id: string | null) {
   font-family: inherit;
 }
 
-.sort-toggle:hover {
+.sort-key-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-focus);
+}
+
+.caret {
+  font-size: 10px;
+  opacity: 0.7;
+  margin-left: 2px;
+}
+
+.sort-key-dropdown {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 4px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  z-index: 60;
+  min-width: 120px;
+  overflow: hidden;
+  transform-origin: top right;
+  animation: dropdownIn 200ms var(--ease-out);
+}
+
+.sort-key-option {
+  display: block;
+  width: 100%;
+  padding: 8px 16px;
+  background: none;
+  border: none;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--text-primary);
+}
+
+.sort-key-option:hover {
+  background: var(--bg-hover);
+}
+
+.sort-key-option.active {
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.sort-dir-btn {
+  padding: 10px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  background: var(--bg-elevated);
+  font-size: 16px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.sort-dir-btn:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
   border-color: var(--border-focus);
@@ -974,6 +1132,64 @@ function navigateTo(id: string | null) {
 
 .classification-item:hover .classification-name {
   color: var(--accent-primary);
+}
+
+/* recipe 项：比目录项更大，展示封面图 + 元信息 */
+.recipe-item {
+  padding: 12px 16px;
+  gap: 14px;
+  align-items: center;
+}
+
+.recipe-cover {
+  flex-shrink: 0;
+}
+
+.recipe-cover-empty {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.recipe-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.recipe-meta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.meta-chip {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+}
+.meta-chip-easy {
+  color: var(--accent-primary);
+  background: rgba(76, 175, 80, 0.12);
+}
+.meta-chip-medium {
+  color: var(--accent-warm);
+  background: rgba(232, 181, 99, 0.14);
+}
+.meta-chip-hard {
+  color: var(--danger);
+  background: rgba(229, 115, 115, 0.14);
+}
+
+.meta-text {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 /* recipe 项 hover 上移 */
