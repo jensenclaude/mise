@@ -108,7 +108,7 @@ async function handleDelete() {
           @keydown="onRenameKeydown"
           @blur="confirmRename"
         />
-        <h2 v-else>⭐ {{ collection.name }}</h2>
+        <h2 v-else>{{ collection.name }}</h2>
       </div>
       <div class="header-menu-wrapper" @click.stop>
         <button class="btn-menu" @click="toggleMenu">⋯</button>

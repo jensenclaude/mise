@@ -558,7 +558,7 @@ function navigateTo(id: string | null) {
           @keydown="onCollectionHeaderRenameKeydown"
           @blur="confirmCollectionHeaderRename"
         />
-        <h2 v-else>⭐ {{ currentCollection.name }}</h2>
+        <h2 v-else>{{ currentCollection.name }}</h2>
       </div>
       <div class="header-menu-wrapper" @click.stop>
         <button class="btn-menu" @click="toggleCollectionHeaderMenu">⋯</button>
