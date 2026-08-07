@@ -526,52 +526,49 @@ function navigateTo(id: string | null) {
       </button>
     </div>
 
-    <!-- 面包屑 / 收藏夹头部（tab 切换时淡出淡入） -->
-    <Transition name="header-slide">
-      <div v-if="listMode === 'classification'" key="breadcrumb" class="breadcrumb-bar">
-        <nav class="breadcrumb">
-          <span class="crumb crumb-root" @click="navigateTo(null)">根目录</span>
-          <!-- 非最后一段 -->
-          <template v-for="(c, i) in breadcrumb.slice(0, -1)" :key="c.id">
-            <span class="crumb-sep">/</span>
-            <span class="crumb" @click="navigateTo(c.id)">{{ c.name }}</span>
-          </template>
-          <!-- 最后一段 -->
-          <template v-if="breadcrumb.length > 0">
-            <span class="crumb-sep">/</span>
-            <span class="crumb" @click="navigateTo(breadcrumb[breadcrumb.length - 1].id)">
-              {{ breadcrumb[breadcrumb.length - 1].name }}
-            </span>
-          </template>
-        </nav>
-      </div>
-      <div v-else-if="listMode === 'collection' && currentCollection" key="collection-header" class="collection-header">
-        <button class="btn-back" @click="emit('backFromCollection')">← 返回</button>
-        <div class="header-title-area">
-          <input
-            v-if="isRenamingCollectionHeader"
-            ref="collectionHeaderRenameInput"
-            v-model="collectionHeaderRenameValue"
-            type="text"
-            class="rename-input"
-            @keydown="onCollectionHeaderRenameKeydown"
-            @blur="confirmCollectionHeaderRename"
-          />
-          <h2 v-else>⭐ {{ currentCollection.name }}</h2>
-        </div>
-        <div class="header-menu-wrapper" @click.stop>
-          <button class="btn-menu" @click="toggleCollectionHeaderMenu">⋯</button>
-          <div v-if="showCollectionHeaderMenu" class="menu-dropdown">
-            <button class="menu-item" @click="startCollectionHeaderRename">重命名</button>
-            <button class="menu-item menu-danger" @click="handleDeleteCurrentCollection">删除收藏夹</button>
-          </div>
-        </div>
-      </div>
-    </Transition>
+    <!-- 面包屑（分类模式）-->
+    <div v-if="listMode === 'classification'" class="breadcrumb-bar">
+      <nav class="breadcrumb">
+        <span class="crumb crumb-root" @click="navigateTo(null)">根目录</span>
+        <!-- 非最后一段 -->
+        <template v-for="(c, i) in breadcrumb.slice(0, -1)" :key="c.id">
+          <span class="crumb-sep">/</span>
+          <span class="crumb" @click="navigateTo(c.id)">{{ c.name }}</span>
+        </template>
+        <!-- 最后一段 -->
+        <template v-if="breadcrumb.length > 0">
+          <span class="crumb-sep">/</span>
+          <span class="crumb" @click="navigateTo(breadcrumb[breadcrumb.length - 1].id)">
+            {{ breadcrumb[breadcrumb.length - 1].name }}
+          </span>
+        </template>
+      </nav>
+    </div>
 
-    <!-- 内容区域（tab 切换时从下滑上来覆盖面包屑） -->
-    <Transition name="content-rise">
-    <div :key="listMode + (currentCollectionId ?? '')" class="content-area">
+    <!-- 收藏夹头部（收藏夹模式 + 进入某收藏夹）-->
+    <div v-if="listMode === 'collection' && currentCollection" class="collection-header">
+      <button class="btn-back" @click="emit('backFromCollection')">← 返回</button>
+      <div class="header-title-area">
+        <input
+          v-if="isRenamingCollectionHeader"
+          ref="collectionHeaderRenameInput"
+          v-model="collectionHeaderRenameValue"
+          type="text"
+          class="rename-input"
+          @keydown="onCollectionHeaderRenameKeydown"
+          @blur="confirmCollectionHeaderRename"
+        />
+        <h2 v-else>⭐ {{ currentCollection.name }}</h2>
+      </div>
+      <div class="header-menu-wrapper" @click.stop>
+        <button class="btn-menu" @click="toggleCollectionHeaderMenu">⋯</button>
+        <div v-if="showCollectionHeaderMenu" class="menu-dropdown">
+          <button class="menu-item" @click="startCollectionHeaderRename">重命名</button>
+          <button class="menu-item menu-danger" @click="handleDeleteCurrentCollection">删除收藏夹</button>
+        </div>
+      </div>
+    </div>
+
     <!-- 上级目录按钮（非根目录时显示，紧贴列表上方） -->
     <button
       v-if="(listMode === 'classification' && currentClassificationId !== null) || (listMode === 'collection' && currentCollectionId)"
@@ -678,8 +675,6 @@ function navigateTo(id: string | null) {
         </div>
       </li>
     </ul>
-    </div>
-    </Transition>
 
   </div>
 </template>
@@ -1205,40 +1200,6 @@ function navigateTo(id: string | null) {
   color: var(--text-muted);
 }
 
-/* Tab 切换：面包屑/收藏夹头部淡出 */
-.header-slide-leave-active {
-  transition: all 200ms var(--ease-in-out);
-  overflow: hidden;
-}
-.header-slide-leave-to {
-  opacity: 0;
-  transform: translateY(-8px);
-  max-height: 0;
-}
-.header-slide-enter-active {
-  transition: all 280ms var(--ease-out);
-  overflow: hidden;
-}
-.header-slide-enter-from {
-  opacity: 0;
-  transform: translateY(-8px);
-}
-
-/* Tab 切换：内容区域从下方滑上来覆盖面包屑 */
-.content-rise-enter-active {
-  transition: all 320ms var(--ease-out);
-}
-.content-rise-enter-from {
-  opacity: 0;
-  transform: translateY(20px);
-}
-.content-rise-leave-active {
-  transition: all 150ms var(--ease-in-out);
-}
-.content-rise-leave-to {
-  opacity: 0;
-}
-
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .mixed-list li,
@@ -1248,13 +1209,6 @@ function navigateTo(id: string | null) {
     animation: none !important;
   }
   .recipe-item:hover {
-    transform: none !important;
-  }
-  .header-slide-enter-active,
-  .header-slide-leave-active,
-  .content-rise-enter-active,
-  .content-rise-leave-active {
-    transition-duration: 100ms !important;
     transform: none !important;
   }
 }
