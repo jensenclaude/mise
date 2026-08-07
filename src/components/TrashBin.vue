@@ -88,7 +88,7 @@ function formatTime(ts: string | null): string {
 .trash-view {
   max-width: 640px;
   margin: 0 auto;
-  padding: 24px 16px;
+  padding: 24px 0 120px;
 }
 
 .list-header {
@@ -101,15 +101,25 @@ function formatTime(ts: string | null): string {
 .list-header h1 {
   font-size: 28px;
   margin: 0;
+  font-family: var(--font-display);
+  color: var(--text-primary);
 }
 
 .btn-back {
-  background: #f5f5f5;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
   padding: 6px 16px;
   font-size: 14px;
   cursor: pointer;
+  color: var(--text-secondary);
+  font-family: inherit;
+}
+
+.btn-back:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-focus);
 }
 
 .trash-section {
@@ -119,22 +129,34 @@ function formatTime(ts: string | null): string {
 .section-title {
   font-size: 16px;
   font-weight: 600;
-  color: #666;
+  color: var(--text-secondary);
   margin: 0 0 8px;
+  font-family: var(--font-display);
 }
 
 .trash-list {
   list-style: none;
   padding: 0;
   margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .trash-item {
-  padding: 12px 0;
-  border-bottom: 1px solid #eee;
+  padding: 12px 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  animation: itemEnter var(--dur-normal) var(--ease-out) both;
+}
+
+@keyframes itemEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .item-info {
@@ -145,11 +167,12 @@ function formatTime(ts: string | null): string {
 
 .item-title {
   font-size: 15px;
+  color: var(--text-primary);
 }
 
 .item-time {
   font-size: 12px;
-  color: #aaa;
+  color: var(--text-muted);
 }
 
 .item-actions {
@@ -158,29 +181,48 @@ function formatTime(ts: string | null): string {
 }
 
 .btn-restore {
-  background: #1976d2;
-  color: #fff;
+  background: var(--accent-primary);
+  color: var(--bg-base);
   border: none;
-  border-radius: 6px;
-  padding: 4px 12px;
+  border-radius: var(--radius-full);
+  padding: 4px 14px;
   font-size: 13px;
   cursor: pointer;
+  font-weight: 600;
+  font-family: inherit;
+}
+
+.btn-restore:hover {
+  background: var(--accent-primary-dim);
 }
 
 .btn-delete {
-  background: #fff;
-  color: #d32f2f;
-  border: 1px solid #d32f2f;
-  border-radius: 6px;
-  padding: 3px 12px;
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-full);
+  padding: 3px 14px;
   font-size: 13px;
   cursor: pointer;
+  font-family: inherit;
+}
+
+.btn-delete:hover {
+  background: rgba(229, 115, 115, 0.12);
 }
 
 .empty-state {
-  color: #aaa;
-  font-size: 15px;
+  color: var(--text-muted);
+  font-size: 16px;
   text-align: center;
-  padding: 40px 0;
+  padding: 60px 0;
+  font-family: var(--font-display);
+  font-style: italic;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trash-item {
+    animation: none !important;
+  }
 }
 </style>

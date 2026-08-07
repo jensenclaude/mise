@@ -525,10 +525,11 @@ async function handleImportRecipeFile(event: Event) {
 
 <template>
   <main>
-    <p v-if="!ready">加载中…</p>
+    <Transition name="page" mode="out-in">
+    <p v-if="!ready" key="loading" class="loading-text">加载中…</p>
 
     <!-- 列表视图（分类目录 / 收藏夹）-->
-    <div v-else-if="view === 'list'" class="list-wrapper">
+    <div v-else-if="view === 'list'" key="list" class="list-wrapper">
       <RecipeList
         :items="listItems"
         :classifications="classifications"
@@ -595,6 +596,7 @@ async function handleImportRecipeFile(event: Event) {
     <!-- 搜索视图 -->
     <SearchView
       v-else-if="view === 'search'"
+      key="search"
       :items="listItems"
       :collections="collections"
       :search-query="searchQuery"
@@ -608,6 +610,7 @@ async function handleImportRecipeFile(event: Event) {
     <!-- 新建视图 -->
     <RecipeForm
       v-else-if="view === 'create'"
+      key="create"
       mode="create"
       :repo="repo"
       :classifications="classifications"
@@ -621,6 +624,7 @@ async function handleImportRecipeFile(event: Event) {
     <!-- 详情视图 -->
     <RecipeDetail
       v-else-if="view === 'detail' && selectedRecipe && selectedVersion"
+      key="detail"
       :repo="repo"
       :recipe="selectedRecipe"
       :version="selectedVersion"
@@ -645,6 +649,7 @@ async function handleImportRecipeFile(event: Event) {
     <!-- 编辑视图 -->
     <RecipeForm
       v-else-if="view === 'edit' && editInitialData"
+      key="edit"
       mode="edit"
       :repo="repo"
       :initial-data="editInitialData"
@@ -658,6 +663,7 @@ async function handleImportRecipeFile(event: Event) {
     <!-- 回收站视图 -->
     <TrashBin
       v-else-if="view === 'trash'"
+      key="trash"
       :trash-items="trashItems"
       :trash-classifications="trashClassifications"
       @restore-recipe="handleRestoreRecipe"
@@ -667,6 +673,8 @@ async function handleImportRecipeFile(event: Event) {
       @back="showList"
     />
 
+    </Transition>
+
     <!-- 图片预览（全局，Teleport 到 body） -->
     <ImagePreview ref="imagePreview" />
   </main>
@@ -674,96 +682,220 @@ async function handleImportRecipeFile(event: Event) {
 
 <style>
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  color: #1a1a1a;
-  background: #ffffff;
+  /* 色彩 — 与 icon 一致的深色主题 */
+  --bg-base: #161622;
+  --bg-elevated: #1e1e2e;
+  --bg-surface: #252538;
+  --bg-hover: #2d2d44;
+  --accent-primary: #4CAF50;
+  --accent-primary-dim: #3d8b40;
+  --accent-warm: #e8b563;
+  --accent-warm-dim: #c49a52;
+  --text-primary: #f5f0e8;
+  --text-secondary: #a0a0b8;
+  --text-muted: #6a6a82;
+  --border-subtle: rgba(245, 240, 232, 0.06);
+  --border-default: rgba(245, 240, 232, 0.12);
+  --border-focus: rgba(76, 175, 80, 0.5);
+  --danger: #e57373;
+  --shadow-sm: 0 2px 8px rgba(0,0,0,0.3);
+  --shadow-md: 0 4px 16px rgba(0,0,0,0.4);
+  --shadow-lg: 0 8px 32px rgba(0,0,0,0.5);
+
+  /* 字体 */
+  --font-display: Georgia, 'Times New Roman', serif;
+  --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* 圆角 */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+
+  /* 动画 */
+  --ease-out: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 150ms;
+  --dur-normal: 280ms;
+  --dur-slow: 480ms;
+
+  font-family: var(--font-body);
+  color: var(--text-primary);
+  background: var(--bg-base);
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+}
+
+/* 全局按钮按压反馈 */
+button {
+  transition: transform var(--dur-fast) var(--ease-out),
+              background var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out);
+}
+
+button:active {
+  transform: scale(0.96);
 }
 
 main {
   max-width: 640px;
   margin: 0 auto;
   padding: 0 16px;
+  min-height: 100vh;
+}
+
+/* 页面切换转场 */
+.page-enter-active {
+  transition: all var(--dur-normal) var(--ease-out);
+}
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(12px);
+}
+.page-leave-active {
+  transition: all 200ms var(--ease-in-out);
+}
+.page-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
 }
 
 .list-wrapper {
   position: relative;
 }
 
+/* 加载中文字呼吸动画 */
+.loading-text {
+  text-align: center;
+  padding: 60px 0;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 18px;
+  animation: breathe 1.2s var(--ease-in-out) infinite;
+}
+
+@keyframes breathe {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+
 .btn-trash-nav {
   position: fixed;
-  bottom: 64px;
+  bottom: 88px;
   right: 24px;
-  background: #757575;
-  color: #fff;
-  border: none;
-  border-radius: 20px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
   padding: 8px 20px;
   font-size: 14px;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-sm);
   z-index: 10;
+  font-family: inherit;
+}
+
+.btn-trash-nav:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
 }
 
 .backup-bar {
   display: flex;
   gap: 12px;
+  flex-wrap: wrap;
   margin-top: 24px;
   padding-bottom: 120px;
 }
 
 .btn-backup {
-  background: #f0f0f0;
-  color: #333;
-  border: 1px solid #ddd;
-  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
   padding: 8px 16px;
-  font-size: 14px;
+  font-size: 13px;
   cursor: pointer;
+  font-family: inherit;
 }
 
 .btn-backup:hover {
-  background: #e8e8e8;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-focus);
 }
 
 .import-input {
   display: none;
 }
 
-/* 底部 tab 栏 */
+/* 底部浮动胶囊 tab 栏 */
 .tab-bar {
   position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
-  background: #fff;
-  border-top: 1px solid #e0e0e0;
+  gap: 4px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-md);
+  padding: 4px;
   z-index: 10;
 }
 
 .tab {
-  flex: 1;
-  padding: 12px 0;
+  flex: none;
+  padding: 8px 28px;
   background: none;
   border: none;
-  border-right: 1px solid #d0d0d0;
-  font-size: 15px;
-  color: #888;
+  font-size: 14px;
+  color: var(--text-secondary);
   cursor: pointer;
   font-family: inherit;
   text-align: center;
+  border-radius: var(--radius-full);
+  transition: all var(--dur-normal) var(--ease-out);
 }
 
-.tab:last-child {
-  border-right: none;
+.tab:hover {
+  color: var(--text-primary);
 }
 
 .tab.active {
-  color: #1976d2;
+  background: var(--accent-primary);
+  color: var(--bg-base);
   font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 100ms !important;
+    transition-duration: 100ms !important;
+  }
+  .page-enter-from,
+  .page-leave-to {
+    transform: none !important;
+  }
+  .loading-text {
+    animation: none !important;
+    opacity: 0.7;
+  }
 }
 </style>

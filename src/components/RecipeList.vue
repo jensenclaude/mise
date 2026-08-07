@@ -663,7 +663,7 @@ function navigateTo(id: string | null) {
 .recipe-list-view {
   max-width: 640px;
   margin: 0 auto;
-  padding: 24px 16px 72px;
+  padding: 24px 0 120px;
 }
 
 .list-header {
@@ -671,13 +671,18 @@ function navigateTo(id: string | null) {
 }
 
 .list-header h1 {
-  font-size: 28px;
+  font-size: 32px;
   margin: 0 0 4px;
+  font-family: var(--font-display);
+  color: var(--text-primary);
+  letter-spacing: 0.5px;
 }
 
 .tagline {
-  color: #888;
+  color: var(--text-secondary);
   margin: 0;
+  font-style: italic;
+  font-size: 14px;
 }
 
 /* 搜索框 + 排序 */
@@ -690,32 +695,43 @@ function navigateTo(id: string | null) {
 .search-input {
   flex: 1;
   padding: 10px 14px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
   font-size: 15px;
   font-family: inherit;
   box-sizing: border-box;
+  color: var(--text-primary);
+  transition: border-color 200ms var(--ease-out),
+              box-shadow 200ms var(--ease-out);
+}
+
+.search-input::placeholder {
+  color: var(--text-muted);
 }
 
 .search-input:focus {
   outline: none;
-  border-color: #1976d2;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
 }
 
 .sort-toggle {
   padding: 10px 14px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  background: var(--bg-elevated);
   font-size: 14px;
-  color: #555;
+  color: var(--text-secondary);
   cursor: pointer;
   white-space: nowrap;
+  font-family: inherit;
 }
 
 .sort-toggle:hover {
-  border-color: #1976d2;
-  color: #1976d2;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-focus);
 }
 
 /* 面包屑 + ⋯ 菜单 */
@@ -737,16 +753,22 @@ function navigateTo(id: string | null) {
 }
 
 .crumb {
-  color: #1976d2;
+  color: var(--text-secondary);
   cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
 }
 
 .crumb:hover {
-  text-decoration: underline;
+  color: var(--accent-primary);
+}
+
+/* 面包屑最后一段（当前页）用主色 */
+.breadcrumb > span:last-child.crumb {
+  color: var(--accent-primary);
 }
 
 .crumb-sep {
-  color: #bbb;
+  color: var(--text-muted);
 }
 
 /* 收藏夹头部（进入收藏夹后的 header）*/
@@ -760,10 +782,17 @@ function navigateTo(id: string | null) {
 .btn-back {
   background: none;
   border: none;
-  font-size: 16px;
+  font-size: 15px;
   cursor: pointer;
-  color: #666;
-  padding: 4px 8px;
+  color: var(--text-secondary);
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  font-family: inherit;
+}
+
+.btn-back:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
 }
 
 .header-title-area {
@@ -773,6 +802,8 @@ function navigateTo(id: string | null) {
 .header-title-area h2 {
   margin: 0;
   font-size: 20px;
+  font-family: var(--font-display);
+  color: var(--accent-warm);
 }
 
 .header-menu-wrapper {
@@ -783,27 +814,36 @@ function navigateTo(id: string | null) {
   background: none;
   border: none;
   font-size: 18px;
-  color: #999;
+  color: var(--text-muted);
   cursor: pointer;
-  padding: 0 4px;
+  padding: 4px 8px;
   line-height: 1;
+  border-radius: var(--radius-sm);
 }
 
 .btn-menu:hover {
-  color: #666;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
 }
 
 .menu-dropdown {
   position: absolute;
   right: 0;
   top: 100%;
-  background: #fff;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
   z-index: 20;
   min-width: 120px;
   overflow: hidden;
+  transform-origin: top right;
+  animation: dropdownIn 200ms var(--ease-out);
+}
+
+@keyframes dropdownIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 .menu-item {
@@ -816,14 +856,15 @@ function navigateTo(id: string | null) {
   text-align: left;
   cursor: pointer;
   font-family: inherit;
+  color: var(--text-primary);
 }
 
 .menu-item:hover {
-  background: #f5f5f5;
+  background: var(--bg-hover);
 }
 
 .menu-danger {
-  color: #d32f2f;
+  color: var(--danger);
 }
 
 /* 新建按钮行 */
@@ -831,30 +872,41 @@ function navigateTo(id: string | null) {
   display: flex;
   gap: 8px;
   margin-bottom: 12px;
+  flex-wrap: wrap;
 }
 
 .btn-create {
-  background: #1976d2;
-  color: #fff;
+  background: var(--accent-primary);
+  color: var(--bg-base);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-full);
   padding: 8px 20px;
   font-size: 15px;
   cursor: pointer;
+  font-weight: 600;
+  font-family: inherit;
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-create:hover {
+  background: var(--accent-primary-dim);
+  box-shadow: var(--shadow-md);
 }
 
 .btn-create-sub {
-  background: #fff;
-  color: #1976d2;
-  border: 1px solid #1976d2;
-  border-radius: 6px;
+  background: transparent;
+  color: var(--accent-primary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
   padding: 8px 16px;
   font-size: 15px;
   cursor: pointer;
+  font-family: inherit;
 }
 
 .btn-create-sub:hover {
-  background: #e3f2fd;
+  background: var(--bg-elevated);
+  border-color: var(--accent-primary);
 }
 
 /* 标签筛选 */
@@ -866,27 +918,37 @@ function navigateTo(id: string | null) {
 }
 
 .filter-chip {
-  background: #f5f5f5;
-  border: 1px solid #e0e0e0;
-  border-radius: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
   padding: 4px 14px;
   font-size: 13px;
-  color: #555;
+  color: var(--text-secondary);
   cursor: pointer;
+  font-family: inherit;
+}
+
+.filter-chip:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .filter-chip.active {
-  background: #1976d2;
-  color: #fff;
-  border-color: #1976d2;
+  background: var(--accent-primary);
+  color: var(--bg-base);
+  border-color: var(--accent-primary);
+  font-weight: 600;
 }
 
 /* 空状态 */
 .empty-state {
-  color: #aaa;
-  font-size: 15px;
+  color: var(--text-muted);
+  font-size: 16px;
   text-align: center;
-  padding: 40px 0;
+  padding: 60px 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  line-height: 1.6;
 }
 
 /* 混合列表 */
@@ -894,57 +956,113 @@ function navigateTo(id: string | null) {
   list-style: none;
   padding: 0;
   margin: 0;
-}
-
-.classification-item {
-  padding: 14px 0;
-  border-bottom: 1px solid #eee;
-  cursor: pointer;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
 }
 
+/* 列表项卡片基础 */
+.classification-item,
+.recipe-item {
+  padding: 14px 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  animation: itemEnter var(--dur-normal) var(--ease-out) both;
+  transition: background var(--dur-fast) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.classification-item {
+  border-left: 3px solid var(--accent-primary);
+}
+
 .classification-item:hover {
-  background: #fafafa;
+  background: var(--bg-hover);
+  box-shadow: var(--shadow-sm);
 }
 
 .classification-item:hover .classification-name {
-  color: #1976d2;
+  color: var(--accent-primary);
+}
+
+/* recipe 项 hover 上移 */
+.recipe-item:hover {
+  background: var(--bg-hover);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.recipe-item:hover .recipe-title {
+  color: var(--accent-primary);
+}
+
+/* stagger 入场 */
+.mixed-list li:nth-child(1) { animation-delay: 0ms; }
+.mixed-list li:nth-child(2) { animation-delay: 40ms; }
+.mixed-list li:nth-child(3) { animation-delay: 80ms; }
+.mixed-list li:nth-child(4) { animation-delay: 120ms; }
+.mixed-list li:nth-child(5) { animation-delay: 160ms; }
+.mixed-list li:nth-child(6) { animation-delay: 200ms; }
+.mixed-list li:nth-child(7) { animation-delay: 240ms; }
+.mixed-list li:nth-child(8) { animation-delay: 280ms; }
+.mixed-list li:nth-child(9) { animation-delay: 320ms; }
+.mixed-list li:nth-child(10) { animation-delay: 360ms; }
+
+@keyframes itemEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .folder-icon {
   font-size: 18px;
 }
 
+/* 内联新建分类/收藏夹输入项 */
 .new-classification-item {
-  padding: 14px 0;
-  border-bottom: 1px solid #eee;
+  padding: 14px 16px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: #f0f7ff;
+  gap: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-focus);
+  border-radius: var(--radius-md);
+  animation: inlineInputIn 200ms var(--ease-out);
+}
+
+@keyframes inlineInputIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .new-classification-input {
   flex: 1;
-  border: 1px solid #1976d2;
-  border-radius: 4px;
-  padding: 4px 8px;
+  border: 1px solid var(--border-focus);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
   font-size: 16px;
   font-family: inherit;
   outline: none;
+  background: var(--bg-base);
+  color: var(--text-primary);
 }
 
 .rename-input {
   width: 100%;
-  border: 1px solid #1976d2;
-  border-radius: 4px;
-  padding: 4px 8px;
-  font-size: 18px;
+  border: 1px solid var(--border-focus);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 16px;
   font-family: inherit;
   outline: none;
   box-sizing: border-box;
+  background: var(--bg-base);
+  color: var(--text-primary);
 }
 
 /* 项级⋯菜单 */
@@ -957,75 +1075,82 @@ function navigateTo(id: string | null) {
   background: none;
   border: none;
   font-size: 18px;
-  color: #999;
+  color: var(--text-muted);
   cursor: pointer;
-  padding: 0 4px;
+  padding: 4px 8px;
   line-height: 1;
+  border-radius: var(--radius-sm);
 }
 
 .btn-item-menu:hover {
-  color: #666;
+  color: var(--text-primary);
+  background: var(--bg-hover);
 }
 
 .item-menu-dropdown {
   position: absolute;
   right: 0;
   top: 100%;
-  background: #fff;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
   z-index: 10;
   min-width: 100px;
+  overflow: hidden;
+  transform-origin: top right;
+  animation: dropdownIn 200ms var(--ease-out);
 }
 
 .item-rename-input {
-  border: 1px solid #1976d2;
-  border-radius: 4px;
-  padding: 2px 6px;
+  border: 1px solid var(--border-focus);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
   font-size: 16px;
   font-family: inherit;
   outline: none;
   flex: 1;
+  background: var(--bg-base);
+  color: var(--text-primary);
 }
 
 .classification-name {
   font-size: 16px;
   font-weight: 500;
+  color: var(--text-primary);
+  transition: color var(--dur-fast) var(--ease-out);
 }
 
 .list-divider {
-  border-bottom: 2px solid #f0f0f0;
+  border-bottom: 2px solid var(--border-subtle);
   margin: 0;
   padding: 0;
   height: 0;
   list-style: none;
 }
 
-.recipe-item {
-  padding: 14px 0;
-  border-bottom: 1px solid #eee;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.recipe-item:hover {
-  background: #fafafa;
-}
-
-.recipe-item:hover .recipe-title {
-  color: #1976d2;
-}
-
 .recipe-title {
   font-size: 16px;
   font-weight: 500;
+  color: var(--text-primary);
+  transition: color var(--dur-fast) var(--ease-out);
 }
 
 .recipe-tags {
   font-size: 12px;
-  color: #999;
+  color: var(--text-muted);
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .mixed-list li,
+  .new-classification-item,
+  .menu-dropdown,
+  .item-menu-dropdown {
+    animation: none !important;
+  }
+  .recipe-item:hover {
+    transform: none !important;
+  }
 }
 </style>

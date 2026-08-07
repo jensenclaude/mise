@@ -35,6 +35,7 @@ defineExpose({ open, close })
 
 <template>
   <Teleport to="body">
+    <Transition name="preview">
     <div v-if="visible" class="image-preview-overlay" @click="close">
       <img
         v-if="src"
@@ -46,6 +47,7 @@ defineExpose({ open, close })
       />
       <div class="preview-hint">点击空白关闭 · 滚轮缩放</div>
     </div>
+    </Transition>
   </Teleport>
 </template>
 
@@ -53,25 +55,54 @@ defineExpose({ open, close })
 .image-preview-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.9);
+  background: rgba(0, 0, 0, 0.92);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 9999;
 }
 
+/* overlay 淡入淡出 */
+.preview-enter-active {
+  transition: opacity 300ms var(--ease-out);
+}
+.preview-leave-active {
+  transition: opacity 250ms var(--ease-in-out);
+}
+.preview-enter-from,
+.preview-leave-to {
+  opacity: 0;
+}
+
 .preview-image {
   max-width: 90vw;
   max-height: 90vh;
   object-fit: contain;
-  transition: transform 0.1s ease-out;
+  border-radius: var(--radius-md);
+  transition: transform 0.1s var(--ease-out);
   cursor: grab;
+  animation: previewImageIn 350ms var(--ease-spring);
+}
+
+@keyframes previewImageIn {
+  from { opacity: 0; transform: scale(0.9); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 .preview-hint {
   position: absolute;
   bottom: 20px;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(245, 240, 232, 0.5);
   font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-image {
+    animation: none !important;
+  }
+  .preview-enter-active,
+  .preview-leave-active {
+    transition-duration: 100ms !important;
+  }
 }
 </style>

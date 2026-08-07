@@ -125,18 +125,21 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  background: #fff;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
   font-size: 15px;
   font-family: inherit;
   cursor: pointer;
   box-sizing: border-box;
   text-align: left;
+  color: var(--text-primary);
+  transition: border-color 200ms var(--ease-out),
+              box-shadow 200ms var(--ease-out);
 }
 
 .tree-select-trigger:hover {
-  border-color: #1976d2;
+  border-color: var(--border-focus);
 }
 
 .tree-select-text {
@@ -147,9 +150,9 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
 }
 
 .tree-select-arrow {
-  color: #999;
+  color: var(--text-muted);
   font-size: 12px;
-  transition: transform 0.15s;
+  transition: transform 0.15s var(--ease-out);
 }
 
 .tree-select-arrow.open {
@@ -166,11 +169,18 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
   list-style: none;
   margin: 4px 0 0;
   padding: 4px 0;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  background: #fff;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
   z-index: 20;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-md);
+  transform-origin: top center;
+  animation: dropdownIn 200ms var(--ease-out);
+}
+
+@keyframes dropdownIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 .tree-option {
@@ -180,20 +190,22 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
   display: flex;
   align-items: center;
   white-space: nowrap;
+  color: var(--text-primary);
+  transition: background var(--dur-fast) var(--ease-out);
 }
 
 .tree-option:hover {
-  background: #f5f5f5;
+  background: var(--bg-hover);
 }
 
 .tree-option.active {
-  background: #e3f2fd;
-  color: #1565c0;
-  font-weight: 500;
+  background: rgba(76, 175, 80, 0.15);
+  color: var(--accent-primary);
+  font-weight: 600;
 }
 
 .tree-indent {
-  color: #bbb;
+  color: var(--text-muted);
   font-size: 12px;
   margin-right: 2px;
 }

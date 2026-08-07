@@ -75,7 +75,7 @@ function removeImage(img: DraftImage) {
 }
 .label {
   font-size: 13px;
-  color: #666;
+  color: var(--text-secondary);
   margin-bottom: 4px;
 }
 .images {
@@ -87,9 +87,13 @@ function removeImage(img: DraftImage) {
   position: relative;
   width: 80px;
   height: 80px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
-  background: #f5f5f5;
+  background: var(--bg-surface);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.thumb:hover {
+  transform: scale(1.05);
 }
 .thumb img {
   width: 100%;
@@ -105,7 +109,7 @@ function removeImage(img: DraftImage) {
   height: 18px;
   border: none;
   border-radius: 50%;
-  background: rgba(0,0,0,0.6);
+  background: rgba(0,0,0,0.65);
   color: #fff;
   font-size: 11px;
   cursor: pointer;
@@ -113,26 +117,52 @@ function removeImage(img: DraftImage) {
   align-items: center;
   justify-content: center;
 }
+.remove:hover {
+  background: var(--danger);
+}
 .add {
   width: 80px;
   height: 80px;
-  border: 1px dashed #ccc;
-  border-radius: 6px;
-  background: #fafafa;
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
   font-size: 24px;
-  color: #999;
+  color: var(--text-muted);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
+  font-family: inherit;
+  transition: border-color var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out),
+              background var(--dur-fast) var(--ease-out);
+}
+.add:hover {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  background: var(--bg-hover);
 }
 .add:disabled {
   cursor: wait;
+  opacity: 0.7;
 }
 .spinner {
   font-size: 18px;
+  display: inline-block;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 .file-input {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thumb,
+  .spinner {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 </style>

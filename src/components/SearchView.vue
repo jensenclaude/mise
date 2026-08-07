@@ -107,7 +107,7 @@ onMounted(() => {
 .search-view {
   max-width: 640px;
   margin: 0 auto;
-  padding: 24px 16px;
+  padding: 24px 0 120px;
 }
 
 .search-header {
@@ -119,16 +119,25 @@ onMounted(() => {
 
 .search-header h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: 22px;
+  font-family: var(--font-display);
+  color: var(--text-primary);
 }
 
 .btn-back {
   background: none;
   border: none;
-  font-size: 16px;
+  font-size: 15px;
   cursor: pointer;
-  color: #666;
-  padding: 4px 8px;
+  color: var(--text-secondary);
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  font-family: inherit;
+}
+
+.btn-back:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
 }
 
 .search-bar {
@@ -139,72 +148,125 @@ onMounted(() => {
 
 .search-input {
   flex: 1;
-  padding: 10px 14px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  font-size: 15px;
+  padding: 12px 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  font-size: 17px;
   font-family: inherit;
   box-sizing: border-box;
+  color: var(--text-primary);
+  transition: border-color 200ms var(--ease-out),
+              box-shadow 200ms var(--ease-out);
+}
+
+.search-input::placeholder {
+  color: var(--text-muted);
 }
 
 .search-input:focus {
   outline: none;
-  border-color: #1976d2;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
 }
 
 .sort-toggle {
-  padding: 10px 14px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  background: #fff;
+  padding: 12px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  background: var(--bg-elevated);
   font-size: 14px;
-  color: #555;
+  color: var(--text-secondary);
   cursor: pointer;
   white-space: nowrap;
+  font-family: inherit;
 }
 
 .sort-toggle:hover {
-  border-color: #1976d2;
-  color: #1976d2;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-focus);
 }
 
 .empty-state {
-  color: #aaa;
-  font-size: 15px;
+  color: var(--text-muted);
+  font-size: 16px;
   text-align: center;
-  padding: 40px 0;
+  padding: 60px 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  line-height: 1.6;
 }
 
 .search-list {
   list-style: none;
   padding: 0;
   margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .search-item {
-  padding: 14px 0;
-  border-bottom: 1px solid #eee;
+  padding: 14px 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  animation: itemEnter var(--dur-normal) var(--ease-out) both;
+  transition: background var(--dur-fast) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .search-item:hover {
-  background: #fafafa;
+  background: var(--bg-hover);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
 }
 
 .search-item:hover .item-title {
-  color: #1976d2;
+  color: var(--accent-primary);
+}
+
+.search-list li:nth-child(1) { animation-delay: 0ms; }
+.search-list li:nth-child(2) { animation-delay: 40ms; }
+.search-list li:nth-child(3) { animation-delay: 80ms; }
+.search-list li:nth-child(4) { animation-delay: 120ms; }
+.search-list li:nth-child(5) { animation-delay: 160ms; }
+.search-list li:nth-child(6) { animation-delay: 200ms; }
+.search-list li:nth-child(7) { animation-delay: 240ms; }
+.search-list li:nth-child(8) { animation-delay: 280ms; }
+.search-list li:nth-child(9) { animation-delay: 320ms; }
+.search-list li:nth-child(10) { animation-delay: 360ms; }
+
+@keyframes itemEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .item-title {
   font-size: 16px;
   font-weight: 500;
+  color: var(--text-primary);
+  transition: color var(--dur-fast) var(--ease-out);
 }
 
 .item-tags {
   font-size: 12px;
-  color: #999;
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-item,
+  .search-list li {
+    animation: none !important;
+  }
+  .search-item:hover {
+    transform: none !important;
+  }
 }
 </style>

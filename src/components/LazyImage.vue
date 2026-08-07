@@ -112,8 +112,9 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f5f5f5;
+  background: var(--bg-surface);
   overflow: hidden;
+  border-radius: var(--radius-sm);
 }
 .lazy-image.is-previewable {
   cursor: pointer;
@@ -122,12 +123,33 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  animation: imageFadeIn 300ms var(--ease-out);
+}
+@keyframes imageFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .placeholder {
-  color: #bbb;
+  color: var(--text-muted);
   font-size: 14px;
+  animation: placeholderBreathe 1.5s var(--ease-in-out) infinite;
+}
+@keyframes placeholderBreathe {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.6; }
 }
 .is-error .placeholder {
-  color: #e74c3c;
+  color: var(--danger);
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lazy-image img,
+  .placeholder {
+    animation: none !important;
+  }
+  .placeholder {
+    opacity: 0.5;
+  }
 }
 </style>

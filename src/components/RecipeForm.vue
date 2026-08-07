@@ -384,7 +384,7 @@ function handleSubmit() {
 .recipe-form {
   max-width: 640px;
   margin: 0 auto;
-  padding: 16px;
+  padding: 16px 0;
 }
 
 .form-header {
@@ -396,8 +396,10 @@ function handleSubmit() {
 
 .form-header h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: 22px;
   flex: 1;
+  font-family: var(--font-display);
+  color: var(--text-primary);
 }
 
 .header-actions {
@@ -409,10 +411,17 @@ function handleSubmit() {
 .btn-back {
   background: none;
   border: none;
-  font-size: 16px;
+  font-size: 15px;
   cursor: pointer;
-  color: #666;
-  padding: 4px 8px;
+  color: var(--text-secondary);
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  font-family: inherit;
+}
+
+.btn-back:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
 }
 
 .field {
@@ -424,11 +433,11 @@ function handleSubmit() {
   font-size: 14px;
   font-weight: 600;
   margin-bottom: 6px;
-  color: #333;
+  color: var(--text-secondary);
 }
 
 .required {
-  color: #d32f2f;
+  color: var(--danger);
 }
 
 .text-input,
@@ -436,18 +445,43 @@ function handleSubmit() {
 .textarea-input {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #ddd;
-  border-radius: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
   font-size: 15px;
   box-sizing: border-box;
   font-family: inherit;
+  color: var(--text-primary);
+  transition: border-color 200ms var(--ease-out),
+              box-shadow 200ms var(--ease-out);
+}
+
+.text-input::placeholder,
+.textarea-input::placeholder {
+  color: var(--text-muted);
 }
 
 .text-input:focus,
 .select-input:focus,
 .textarea-input:focus {
   outline: none;
-  border-color: #1976d2;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
+}
+
+.select-input {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+                    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position: calc(100% - 16px) center, calc(100% - 11px) center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 32px;
+}
+
+.select-input option {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
 }
 
 .textarea-input {
@@ -460,6 +494,10 @@ function handleSubmit() {
   align-items: center;
   margin-bottom: 8px;
   flex-wrap: wrap;
+  background: var(--bg-elevated);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
 }
 
 .ing-name {
@@ -483,21 +521,21 @@ function handleSubmit() {
   align-items: center;
   gap: 4px;
   white-space: nowrap;
+  color: var(--text-secondary);
 }
 
 .ingredient-row .text-input {
   padding: 6px 10px;
   font-size: 14px;
+  border-color: var(--border-subtle);
 }
 
 .step-block {
   margin-bottom: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #f5f5f5;
-}
-
-.step-block:last-child {
-  border-bottom: none;
+  padding: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
 }
 
 .step-row {
@@ -509,58 +547,73 @@ function handleSubmit() {
 
 .step-order {
   font-weight: 600;
-  color: #666;
+  color: var(--accent-primary);
   min-width: 24px;
   padding-top: 6px;
+  font-family: var(--font-display);
+  font-size: 16px;
 }
 
 .step-description {
   flex: 1;
   padding: 8px 12px;
-  border: 1px solid #ddd;
-  border-radius: 6px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
   font-size: 14px;
   font-family: inherit;
   resize: vertical;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  transition: border-color 200ms var(--ease-out),
+              box-shadow 200ms var(--ease-out);
 }
 
 .step-description:focus {
   outline: none;
-  border-color: #1976d2;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
+}
+
+.step-description::placeholder {
+  color: var(--text-muted);
 }
 
 .btn-remove {
   background: none;
   border: none;
-  color: #999;
+  color: var(--text-muted);
   cursor: pointer;
   font-size: 16px;
   padding: 4px 8px;
+  border-radius: var(--radius-sm);
 }
 
 .btn-remove:hover {
-  color: #d32f2f;
+  color: var(--danger);
+  background: rgba(229, 115, 115, 0.1);
 }
 
 .btn-add {
   background: none;
-  border: 1px dashed #bbb;
-  border-radius: 6px;
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-full);
   padding: 6px 16px;
   font-size: 14px;
-  color: #666;
+  color: var(--text-secondary);
   cursor: pointer;
+  font-family: inherit;
 }
 
 .btn-add:hover {
-  border-color: #1976d2;
-  color: #1976d2;
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
 }
 
 .empty-hint {
-  color: #aaa;
+  color: var(--text-muted);
   font-size: 14px;
   margin-bottom: 8px;
+  font-style: italic;
 }
 
 .tag-list {
@@ -574,43 +627,52 @@ function handleSubmit() {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: #e3f2fd;
-  color: #1565c0;
-  padding: 4px 10px;
-  border-radius: 12px;
+  background: var(--bg-surface);
+  color: var(--accent-warm);
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
   font-size: 13px;
+  border: 1px solid var(--border-subtle);
 }
 
 .tag-remove {
   background: none;
   border: none;
-  color: #1565c0;
+  color: var(--accent-warm);
   cursor: pointer;
   font-size: 12px;
   padding: 0;
   line-height: 1;
+  opacity: 0.7;
+}
+
+.tag-remove:hover {
+  opacity: 1;
+  color: var(--danger);
 }
 
 .tag-suggestions {
   list-style: none;
   margin: 4px 0 0;
   padding: 4px 0;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  background: #fff;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
   position: relative;
   z-index: 10;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-md);
 }
 
 .tag-suggestions li {
   padding: 6px 12px;
   cursor: pointer;
   font-size: 14px;
+  color: var(--text-primary);
 }
 
 .tag-suggestions li:hover {
-  background: #f5f5f5;
+  background: var(--bg-hover);
+  color: var(--accent-primary);
 }
 
 .form-actions {
@@ -618,36 +680,48 @@ function handleSubmit() {
 }
 
 .btn-primary {
-  background: #1976d2;
-  color: #fff;
+  background: var(--accent-primary);
+  color: var(--bg-base);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-full);
   padding: 10px 32px;
   font-size: 16px;
   cursor: pointer;
+  font-weight: 600;
+  font-family: inherit;
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-primary:hover {
+  background: var(--accent-primary-dim);
+  box-shadow: var(--shadow-md);
 }
 
 .btn-primary:disabled {
-  background: #bbb;
+  background: var(--bg-surface);
+  color: var(--text-muted);
   cursor: not-allowed;
+  box-shadow: none;
 }
 
 .header-actions .btn-primary {
-  padding: 4px 16px;
+  padding: 6px 18px;
   font-size: 14px;
 }
 
 .header-actions .btn-cancel {
-  background: #f5f5f5;
-  color: #666;
-  border: none;
-  border-radius: 6px;
-  padding: 4px 16px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  padding: 6px 18px;
   font-size: 14px;
   cursor: pointer;
+  font-family: inherit;
 }
 
 .header-actions .btn-cancel:hover {
-  background: #e0e0e0;
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 </style>
