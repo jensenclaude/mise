@@ -21,6 +21,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   edit: [recipeId: string]
   delete: [recipeId: string]
+  exportRecipe: [recipeId: string]
   back: []
   recordAttempt: [date: string, narrative: string | null, images: DraftImage[]]
   updateAttemptNarrative: [attemptId: string, narrative: string | null, images?: DraftImage[]]
@@ -215,6 +216,7 @@ async function toggleCollection(colId: string) {
             </button>
           </div>
         </div>
+        <button class="btn-action" @click="emit('exportRecipe', recipe.id)">导出</button>
         <button class="btn-action" @click="emit('edit', recipe.id)">编辑</button>
         <button class="btn-action btn-delete" @click="emit('delete', recipe.id)">删除</button>
       </div>

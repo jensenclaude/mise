@@ -13,6 +13,7 @@ import {
   permanentlyDeleteClassification,
 } from './domain/trash-service'
 import { createBackup, serializeBackup, parseBackup, restoreBackup } from './domain/backup-service'
+import { exportRecipe, parseRecipeFile, importRecipe, recipeFileName } from './domain/recipe-export-service'
 import { clearImageCache } from './image-cache'
 import type { TrashItem } from './domain/repository'
 import type { SortOrder } from './domain/search-service'
@@ -464,6 +465,62 @@ async function handleImportFile(event: Event) {
     input.value = ''
   }
 }
+
+// ── 单菜导出与导入 ───────────────────────────────────────
+
+const recipeImportInput = ref<HTMLInputElement | null>(null)
+
+/** 导出当前详情页菜谱为 .recipe.json 文件并触发浏览器下载。 */
+async function handleExportRecipe(recipeId: string) {
+  const exportData = await exportRecipe(repo, recipeId)
+  // exportData 来自 repo（非响应式），直接序列化即可——不走 Vue Proxy
+  const json = JSON.stringify(exportData, null, 2)
+  const blob = new Blob([json], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  const currentVersion = exportData.versions.find(
+    (v) => v.id === exportData.recipe.currentVersionId,
+  )
+  a.download = recipeFileName(currentVersion?.title ?? 'recipe')
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+function triggerRecipeImport() {
+  recipeImportInput.value?.click()
+}
+
+/** 导入单个 .recipe.json——解析、确认、写库、刷新。 */
+async function handleImportRecipeFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+
+  try {
+    const text = await file.text()
+    const recipeFile = parseRecipeFile(text)
+    const currentVersion = recipeFile.versions.find(
+      (v) => v.id === recipeFile.recipe.currentVersionId,
+    )
+    const title = currentVersion?.title ?? '未命名'
+
+    if (!confirm(`导入这道菜谱「${title}」？`)) {
+      input.value = ''
+      return
+    }
+
+    await importRecipe(repo, recipeFile)
+    await loadData()
+    // 导入后菜谱出现在根目录（未分类）——切回根目录让它可见
+    currentClassificationId.value = null
+    alert(`已导入菜谱「${title}」`)
+  } catch (e) {
+    alert(`导入失败：${e instanceof Error ? e.message : '未知错误'}`)
+  } finally {
+    input.value = ''
+  }
+}
 </script>
 
 <template>
@@ -500,12 +557,20 @@ async function handleImportFile(event: Event) {
       <div class="backup-bar">
         <button class="btn-backup" @click="handleExport">导出备份</button>
         <button class="btn-backup" @click="triggerImport">导入恢复</button>
+        <button class="btn-backup" @click="triggerRecipeImport">导入菜谱</button>
         <input
           ref="importInput"
           type="file"
           accept="application/json,.json"
           class="import-input"
           @change="handleImportFile"
+        />
+        <input
+          ref="recipeImportInput"
+          type="file"
+          accept="application/json,.json,.recipe.json"
+          class="import-input"
+          @change="handleImportRecipeFile"
         />
       </div>
       <!-- 底部 tab 栏 -->
@@ -565,6 +630,7 @@ async function handleImportFile(event: Event) {
       :attempts="selectedAttempts"
       @edit="showEdit"
       @delete="handleDelete"
+      @export-recipe="handleExportRecipe"
       @back="showList"
       @record-attempt="handleRecordAttempt"
       @update-attempt-narrative="handleUpdateAttemptNarrative"
