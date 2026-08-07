@@ -4,6 +4,7 @@ import {
   createRecipe,
   updateRecipe,
   getCurrentVersion,
+  createVersion,
   type DraftImage,
 } from './recipe-service'
 import { makeClassification, fullFormData } from './test-helpers'
@@ -187,7 +188,95 @@ describe('RecipeService', () => {
     })
   })
 
-  // ── 切片 5：图片管线 ──
+  // ── 切片 5：createVersion 从当前版本创建新版本 ──
+  describe('createVersion', () => {
+    it('从 currentVersion 复制完整副本，versionNumber 递增', async () => {
+      await repo.putClassification(makeClassification())
+      const { recipe, version } = await createRecipe(repo, fullFormData())
+
+      const newVersion = await createVersion(repo, recipe.id)
+
+      expect(newVersion.versionNumber).toBe(2)
+      expect(newVersion.id).not.toBe(version.id)
+      expect(newVersion.recipeId).toBe(recipe.id)
+      // 内容与原版本一致
+      expect(newVersion.title).toBe(version.title)
+      expect(newVersion.ingredients).toEqual(version.ingredients)
+      expect(newVersion.steps).toEqual(version.steps)
+      expect(newVersion.tags).toEqual(version.tags)
+      expect(newVersion.note).toBe(version.note)
+      expect(newVersion.difficulty).toBe(version.difficulty)
+      expect(newVersion.cookingTime).toBe(version.cookingTime)
+    })
+
+    it('创建后 recipe.currentVersionId 指向新版本', async () => {
+      await repo.putClassification(makeClassification())
+      const { recipe, version } = await createRecipe(repo, fullFormData())
+
+      const newVersion = await createVersion(repo, recipe.id)
+
+      const gotRecipe = await repo.getRecipe(recipe.id)
+      expect(gotRecipe!.currentVersionId).toBe(newVersion.id)
+      expect(gotRecipe!.currentVersionId).not.toBe(version.id)
+    })
+
+    it('新版本独立——改原版本不影响新版本', async () => {
+      await repo.putClassification(makeClassification())
+      const { recipe, version } = await createRecipe(repo, fullFormData())
+
+      const newVersion = await createVersion(repo, recipe.id)
+
+      // 改原版本（现在是非当前版本）的 title
+      await repo.putVersion({ ...version, title: '改了原版本' })
+
+      const gotNew = await repo.getVersion(newVersion.id)
+      expect(gotNew!.title).toBe('番茄炒蛋')
+    })
+
+    it('多版本场景下 versionNumber 取最大值+1', async () => {
+      await repo.putClassification(makeClassification())
+      const { recipe } = await createRecipe(repo, fullFormData())
+
+      const v2 = await createVersion(repo, recipe.id)
+      const v3 = await createVersion(repo, recipe.id)
+
+      expect(v2.versionNumber).toBe(2)
+      expect(v3.versionNumber).toBe(3)
+
+      const versions = await repo.getVersionsByRecipe(recipe.id)
+      expect(versions).toHaveLength(3)
+    })
+
+    it('菜谱不存在时抛错', async () => {
+      await expect(createVersion(repo, 'nonexistent')).rejects.toThrow()
+    })
+
+    it('图片引用复用 assetId——asset refCount 不变', async () => {
+      await repo.putClassification(makeClassification())
+      const coverDraft: DraftImage = {
+        id: crypto.randomUUID(),
+        newBlob: new Blob(['cover-webp'], { type: 'image/webp' }),
+        previewUrl: 'blob:cover',
+      }
+      const { recipe, version } = await createRecipe(
+        repo,
+        fullFormData({ coverImages: [coverDraft] }),
+      )
+      const assetId = version.coverImageRefs[0].assetId
+
+      const newVersion = await createVersion(repo, recipe.id)
+
+      // 新版本复用同一个 assetId
+      expect(newVersion.coverImageRefs).toHaveLength(1)
+      expect(newVersion.coverImageRefs[0].assetId).toBe(assetId)
+
+      // asset refCount 不变（同图多引用，不增不减）
+      const asset = await repo.getAsset(assetId)
+      expect(asset!.refCount).toBe(1)
+    })
+  })
+
+  // ── 切片 6：图片管线 ──
   describe('图片管线', () => {
     function makeCoverDraft(): DraftImage {
       return {

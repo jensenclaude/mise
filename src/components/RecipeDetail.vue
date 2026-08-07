@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import type { Recipe, RecipeVersion, Classification, Collection, CookingAttempt, ImageReference } from '../db'
 import { DIFFICULTY_LABELS, type DraftImage } from '../domain/recipe-service'
 import type { Repository } from '../domain/repository'
@@ -12,6 +12,7 @@ const props = defineProps<{
   repo: Repository
   recipe: Recipe
   version: RecipeVersion
+  versions: RecipeVersion[]
   classification: Classification | null
   collections: Collection[]
   attempts: CookingAttempt[]
@@ -26,7 +27,67 @@ const emit = defineEmits<{
   deleteAttempt: [attemptId: string]
   previewImage: [url: string]
   collectionsChanged: []
+  switchVersion: [recipeId: string, versionId: string]
+  createVersion: [recipeId: string]
+  deleteVersion: [versionId: string]
 }>()
+
+// ── 版本弹层 ─────────────────────────────────────────────
+
+const showVersionPanel = ref(false)
+
+/** 版本列表按 versionNumber 倒序（新版本在上）。 */
+const sortedVersions = computed(() =>
+  [...props.versions].sort((a, b) => b.versionNumber - a.versionNumber),
+)
+
+/** 版本按钮文案：单版本显 "v1"，多版本显 "v当前/总数"。 */
+const versionLabel = computed(() => {
+  const total = props.versions.length
+  const current = props.version.versionNumber
+  if (total <= 1) return 'v1'
+  return `v${current}/${total}`
+})
+
+/** 版本按钮是否显眼（多于一个版本时加提示色）。 */
+const versionButtonActive = computed(() => props.versions.length > 1)
+
+/** 取版本号前缀 v1/v2… */
+function versionTag(v: RecipeVersion): string {
+  return `v${v.versionNumber}`
+}
+
+/** 取版本的创建日期（YYYY-MM-DD）。 */
+function versionDate(v: RecipeVersion): string {
+  return v.createdAt.slice(0, 10)
+}
+
+function toggleVersionPanel() {
+  showVersionPanel.value = !showVersionPanel.value
+}
+
+function closeVersionPanel() {
+  showVersionPanel.value = false
+}
+
+function handleSwitchVersion(v: RecipeVersion) {
+  emit('switchVersion', props.recipe.id, v.id)
+  closeVersionPanel()
+}
+
+function handleCreateVersion() {
+  emit('createVersion', props.recipe.id)
+  closeVersionPanel()
+}
+
+function handleDeleteVersion(v: RecipeVersion) {
+  if (v.id === props.recipe.currentVersionId) return // 当前版本不可删
+  const msg = `确定删除 ${versionTag(v)}？此操作不可恢复。`
+  if (window.confirm(msg)) {
+    emit('deleteVersion', v.id)
+  }
+  closeVersionPanel()
+}
 
 // ── 记一次制作 ───────────────────────────────────────────
 
@@ -125,6 +186,40 @@ async function toggleCollection(colId: string) {
     <div class="detail-header">
       <button class="btn-back" @click="emit('back')">← 返回</button>
       <div class="header-actions">
+        <div class="version-wrapper">
+          <button
+            class="btn-action btn-version"
+            :class="{ 'btn-version-active': versionButtonActive }"
+            @click="toggleVersionPanel"
+          >
+            {{ versionLabel }}
+          </button>
+          <div v-if="showVersionPanel" class="version-panel">
+            <div class="version-panel-list">
+              <div
+                v-for="v in sortedVersions"
+                :key="v.id"
+                class="version-item"
+                :class="{ 'version-item-current': v.id === recipe.currentVersionId }"
+                @click="handleSwitchVersion(v)"
+              >
+                <span class="version-tag">{{ versionTag(v) }}</span>
+                <span class="version-date">{{ versionDate(v) }}</span>
+                <span v-if="v.id === recipe.currentVersionId" class="version-current-mark">当前</span>
+                <button
+                  v-else
+                  class="btn-delete-version"
+                  @click.stop="handleDeleteVersion(v)"
+                >
+                  删除
+                </button>
+              </div>
+            </div>
+            <button class="btn-new-version" @click="handleCreateVersion">
+              + 从当前版本创建新版本
+            </button>
+          </div>
+        </div>
         <button class="btn-action" @click="emit('edit', recipe.id)">编辑</button>
         <button class="btn-action btn-delete" @click="emit('delete', recipe.id)">删除</button>
       </div>
@@ -360,6 +455,107 @@ async function toggleCollection(colId: string) {
 .btn-delete:hover {
   border-color: #d32f2f;
   color: #d32f2f;
+}
+
+/* ── 版本弹层 ── */
+.version-wrapper {
+  position: relative;
+}
+
+.btn-version {
+  color: #888;
+}
+
+.btn-version-active {
+  color: #1976d2;
+  border-color: #90caf9;
+  font-weight: 500;
+}
+
+.version-panel {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 4px;
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  min-width: 240px;
+  z-index: 50;
+}
+
+.version-panel-list {
+  padding: 4px 0;
+}
+
+.version-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.version-item:hover {
+  background: #f5f5f5;
+}
+
+.version-item-current {
+  background: #e3f2fd;
+}
+
+.version-item-current:hover {
+  background: #e3f2fd;
+}
+
+.version-tag {
+  font-weight: 500;
+  font-size: 14px;
+  color: #333;
+  min-width: 28px;
+}
+
+.version-date {
+  font-size: 13px;
+  color: #888;
+  flex: 1;
+}
+
+.version-current-mark {
+  font-size: 12px;
+  color: #1976d2;
+  font-weight: 600;
+}
+
+.btn-delete-version {
+  background: none;
+  border: none;
+  font-size: 12px;
+  color: #e53935;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.btn-delete-version:hover {
+  text-decoration: underline;
+}
+
+.btn-new-version {
+  display: block;
+  width: 100%;
+  background: none;
+  border: none;
+  border-top: 1px solid #eee;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: #1976d2;
+  cursor: pointer;
+  text-align: left;
+}
+
+.btn-new-version:hover {
+  background: #f5f5f5;
 }
 
 .detail-title {

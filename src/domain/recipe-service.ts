@@ -265,6 +265,48 @@ export async function getCurrentVersion(
 }
 
 /**
+ * 从当前版本创建新版本——完整复制 currentVersion 全部字段，
+ * versionNumber = max(现有版本号)+1，写入后更新 recipe.currentVersionId 指向新版本。
+ * 新版本的图片引用复用原版本的 assetId（asset refCount 不变——同图多引用，符合 ADR-0005）。
+ * 菜谱或当前版本不存在时抛错。
+ */
+export async function createVersion(
+  repo: Repository,
+  recipeId: string,
+): Promise<RecipeVersion> {
+  const recipe = await repo.getRecipe(recipeId)
+  if (!recipe) {
+    throw new Error(`菜谱不存在: ${recipeId}`)
+  }
+
+  const currentVersion = await repo.getVersion(recipe.currentVersionId)
+  if (!currentVersion) {
+    throw new Error(`版本不存在: ${recipe.currentVersionId}`)
+  }
+
+  const existingVersions = await repo.getVersionsByRecipe(recipeId)
+  const maxVersionNumber = existingVersions.reduce(
+    (max, v) => Math.max(max, v.versionNumber),
+    0,
+  )
+
+  const timestamp = now()
+  const newVersion: RecipeVersion = {
+    ...currentVersion,
+    id: generateId(),
+    recipeId,
+    versionNumber: maxVersionNumber + 1,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  }
+
+  await repo.putVersion(newVersion)
+  await repo.putRecipe({ ...recipe, currentVersionId: newVersion.id })
+
+  return newVersion
+}
+
+/**
  * 重命名一道菜——改当前版本的 title，不动其他字段。
  * title 在 RecipeVersion 上（菜名是版本内容的一部分，见 CONTEXT.md）。
  */

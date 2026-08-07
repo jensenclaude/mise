@@ -2,7 +2,7 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import { seedDefaults, type Recipe, type RecipeVersion, type Classification, type Collection, type CookingAttempt } from './db'
 import { DexieRepository } from './domain/dexie-repository'
-import { createRecipe, updateRecipe, renameRecipe, type RecipeFormData, type DraftImage } from './domain/recipe-service'
+import { createRecipe, updateRecipe, renameRecipe, createVersion, type RecipeFormData, type DraftImage } from './domain/recipe-service'
 import { recordAttempt, updateAttemptNarrative, listAttempts, deleteAttempt } from './domain/cooking-attempt-service'
 import {
   listTrash,
@@ -72,6 +72,14 @@ const selectedVersion = computed(() => {
   return versions.value.get(selectedRecipe.value.currentVersionId) ?? null
 })
 
+/** 当前选中菜谱的全部版本（用于详情页版本弹层）。 */
+const selectedVersions = computed<RecipeVersion[]>(() => {
+  if (!selectedRecipe.value) return []
+  return [...versions.value.values()].filter(
+    (v) => v.recipeId === selectedRecipe.value!.id,
+  )
+})
+
 const selectedClassification = computed(() => {
   if (!selectedRecipe.value?.classificationId) return null
   return classifications.value.find((c) => c.id === selectedRecipe.value!.classificationId) ?? null
@@ -134,11 +142,13 @@ async function loadData() {
   ])
   recipes.value = allRecipes
 
-  // 取每个菜谱的当前版本
+  // 取每个菜谱的全部版本（不只是当前版本——版本弹层需要展示全部版本）
   const versionMap = new Map<string, RecipeVersion>()
   for (const r of allRecipes) {
-    const v = await repo.getVersion(r.currentVersionId)
-    if (v) versionMap.set(v.id, v)
+    const allVersions = await repo.getVersionsByRecipe(r.id)
+    for (const v of allVersions) {
+      versionMap.set(v.id, v)
+    }
   }
   versions.value = versionMap
 
@@ -149,10 +159,24 @@ async function loadData() {
 
 async function refreshSelectedVersion() {
   if (!selectedRecipe.value) return
-  const v = await repo.getVersion(selectedRecipe.value.currentVersionId)
-  if (v) {
-    versions.value.set(v.id, v)
-    versions.value = new Map(versions.value)
+  // 重新加载该菜谱的全部版本
+  const allVersions = await repo.getVersionsByRecipe(selectedRecipe.value.id)
+  const newMap = new Map(versions.value)
+  // 移除该菜谱旧版本数据
+  for (const [vid, v] of newMap) {
+    if (v.recipeId === selectedRecipe.value.id) {
+      newMap.delete(vid)
+    }
+  }
+  // 写入最新版本数据
+  for (const v of allVersions) {
+    newMap.set(v.id, v)
+  }
+  versions.value = newMap
+  // 同时刷新 recipe（currentVersionId 可能已变）
+  const gotRecipe = await repo.getRecipe(selectedRecipe.value.id)
+  if (gotRecipe) {
+    recipes.value = recipes.value.map((r) => (r.id === gotRecipe.id ? gotRecipe : r))
   }
 }
 
@@ -285,6 +309,30 @@ async function handleDelete(recipeId: string) {
 async function handleRenameRecipe(recipeId: string, newTitle: string) {
   await renameRecipe(repo, recipeId, newTitle)
   await loadData()
+}
+
+// ── 版本管理 ─────────────────────────────────────────────
+
+/** 切换版本——更新 recipe.currentVersionId + 刷新详情页。 */
+async function handleSwitchVersion(recipeId: string, versionId: string) {
+  const recipe = await repo.getRecipe(recipeId)
+  if (!recipe) return
+  await repo.putRecipe({ ...recipe, currentVersionId: versionId })
+  await refreshSelectedVersion()
+}
+
+/** 创建新版本——从当前版本复制 + 进编辑页。 */
+async function handleCreateVersion(recipeId: string) {
+  await createVersion(repo, recipeId)
+  await refreshSelectedVersion()
+  view.value = 'edit'
+}
+
+/** 删除非当前版本——确认 + repo.deleteVersion + 刷新。 */
+async function handleDeleteVersion(versionId: string) {
+  await repo.deleteVersion(versionId)
+  clearImageCache()
+  await refreshSelectedVersion()
 }
 
 // ── 回收站 ───────────────────────────────────────────────
@@ -492,6 +540,7 @@ async function handleImportFile(event: Event) {
       :repo="repo"
       :recipe="selectedRecipe"
       :version="selectedVersion"
+      :versions="selectedVersions"
       :classification="selectedClassification"
       :collections="collections"
       :attempts="selectedAttempts"
@@ -503,6 +552,9 @@ async function handleImportFile(event: Event) {
       @delete-attempt="handleDeleteAttempt"
       @preview-image="openImagePreview"
       @collections-changed="loadData"
+      @switch-version="handleSwitchVersion"
+      @create-version="handleCreateVersion"
+      @delete-version="handleDeleteVersion"
     />
 
     <!-- 编辑视图 -->
