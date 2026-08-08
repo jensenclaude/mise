@@ -613,25 +613,6 @@ async function handleImportRecipeFile(event: Event) {
         @back-from-collection="backToCollectionList"
         @batch-export="handleBatchExport"
       />
-      <div class="backup-bar">
-        <button class="btn-backup" @click="handleExport">导出备份</button>
-        <button class="btn-backup" @click="triggerImport">导入恢复</button>
-        <button class="btn-backup" @click="triggerRecipeImport">导入菜谱</button>
-        <input
-          ref="importInput"
-          type="file"
-          accept="application/json,.json"
-          class="import-input"
-          @change="handleImportFile"
-        />
-        <input
-          ref="recipeImportInput"
-          type="file"
-          accept="application/json,.json,.recipe.json"
-          class="import-input"
-          @change="handleImportRecipeFile"
-        />
-      </div>
     </div>
 
     <!-- 搜索视图 -->
@@ -716,6 +697,14 @@ async function handleImportRecipeFile(event: Event) {
 
     <!-- 固定元素移出 page transition，避免 transform 破坏 fixed 定位 -->
     <button v-if="ready && view === 'list'" class="btn-trash-nav" @click="showTrash">回收站</button>
+    <button v-if="ready && view === 'list'" class="btn-import-nav" @click="triggerRecipeImport">导入菜谱</button>
+    <input
+      ref="recipeImportInput"
+      type="file"
+      accept="application/json,.json,.recipe.json"
+      class="import-input"
+      @change="handleImportRecipeFile"
+    />
     <nav v-if="ready && view === 'list'" class="tab-bar">
       <button class="tab" :class="{ active: listMode === 'classification' }" @click="switchTab('classification')">分类</button>
       <button class="tab" :class="{ active: listMode === 'library' }" @click="switchTab('library')">库</button>
@@ -890,6 +879,34 @@ main {
   box-shadow: var(--shadow-sm);
   z-index: 10;
   font-family: inherit;
+}
+
+.btn-trash-nav:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-focus);
+}
+
+.btn-import-nav {
+  position: fixed;
+  bottom: 88px;
+  right: 120px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  padding: 8px 20px;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  z-index: 10;
+  font-family: inherit;
+}
+
+.btn-import-nav:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-focus);
 }
 
 .btn-trash-nav:hover {

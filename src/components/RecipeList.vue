@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import type { Recipe, RecipeVersion, Classification, Collection } from '../db'
 import type { Repository } from '../domain/repository'
 import { compareTitles, compareItems, SORT_KEY_LABELS, SORT_KEYS, type SortOrder, type SortConfig, type SortKey, type SortableItem } from '../domain/search-service'
@@ -245,6 +245,18 @@ function exitBatch() {
   selectedIds.value = new Set()
   showMoveTarget.value = false
 }
+
+// 切换视图模式时自动退出批量操作（避免跨视图混选）
+watch(() => props.listMode, () => {
+  if (batchMode.value) exitBatch()
+})
+watch(() => props.currentClassificationId, () => {
+  if (batchMode.value) exitBatch()
+})
+watch(() => props.currentCollectionId, () => {
+  if (batchMode.value) exitBatch()
+})
+
 function toggleSelect(id: string) {
   const s = new Set(selectedIds.value)
   if (s.has(id)) s.delete(id)
@@ -280,9 +292,18 @@ const selectedHasClassification = computed(() =>
 )
 
 /** 移动至分类：不含收藏夹才可用（收藏夹不能移分类） */
-const canMove = computed(() => selectedIds.value.size > 0 && !selectedHasCollection.value)
+const canMove = computed(() =>
+  selectedIds.value.size > 0 &&
+  !selectedHasCollection.value &&
+  !(selectedHasCollection.value && selectedHasNonCollection.value),
+)
 /** 删除：不混合收藏夹+其他类型才可用 */
 const canDelete = computed(() =>
+  selectedIds.value.size > 0 &&
+  !(selectedHasCollection.value && selectedHasNonCollection.value),
+)
+/** 导出：不混合收藏夹+其他类型才可用 */
+const canExport = computed(() =>
   selectedIds.value.size > 0 &&
   !(selectedHasCollection.value && selectedHasNonCollection.value),
 )
@@ -724,7 +745,7 @@ function navigateTo(id: string | null) {
         <button class="btn-batch-action" @click="toggleSelectAll">{{ allSelected ? '取消全选' : '全选' }}</button>
         <button class="btn-batch-action" :disabled="!canMove" @click="showMoveTarget = !showMoveTarget">移动至分类</button>
         <button class="btn-batch-danger" :disabled="!canDelete" @click="batchDelete">删除({{ selectedIds.size }})</button>
-        <button class="btn-batch-action" :disabled="selectedIds.size === 0" @click="batchExport">导出</button>
+        <button class="btn-batch-action" :disabled="!canExport" @click="batchExport">导出</button>
         <button class="btn-batch-cancel" @click="exitBatch">取消</button>
       </template>
     </div>
@@ -762,7 +783,7 @@ function navigateTo(id: string | null) {
 
     <!-- 收藏夹头部（收藏夹模式 + 进入某收藏夹）-->
     <div v-if="listMode === 'collection' && currentCollection" class="collection-header">
-      <button class="btn-back" @click="emit('backFromCollection')">← 返回</button>
+      <button class="btn-back" :disabled="batchMode" @click="emit('backFromCollection')">← 返回</button>
       <div class="header-title-area">
         <input
           v-if="isRenamingCollectionHeader"
@@ -786,7 +807,7 @@ function navigateTo(id: string | null) {
 
     <!-- 上级目录按钮（非根目录时显示，紧贴列表上方） -->
     <button
-      v-if="listMode === 'classification' && currentClassificationId !== null"
+      v-if="listMode === 'classification' && currentClassificationId !== null && !batchMode"
       class="btn-up"
       @click="goUp"
     >
