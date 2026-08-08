@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { computed, ref, onMounted, onUnmounted, nextTick, h } from 'vue'
 import { matchesQuery, compareItems, SORT_KEY_LABELS, SORT_KEYS, type SortConfig, type SortKey, type SortableItem } from '../domain/search-service'
 import type { RecipeListItem } from './RecipeList.vue'
 import type { Collection } from '../db'
@@ -29,8 +29,57 @@ function toSortable(item: RecipeListItem): SortableItem {
   }
 }
 
+interface MatchSection {
+  section: string
+  /** 匹配的文本片段（已截断） */
+  snippet: string
+}
+
+/** 找到第一个匹配的 section 和片段 */
+function findMatchSection(item: RecipeListItem, query: string): MatchSection | null {
+  const q = query.trim().toLowerCase()
+  if (!q) return null
+
+  // 菜名
+  if (item.version.title.toLowerCase().includes(q)) {
+    return { section: '菜名', snippet: highlightSnippet(item.version.title, q) }
+  }
+  // 食材
+  for (const ing of item.version.ingredients) {
+    if (ing.name.toLowerCase().includes(q)) {
+      return { section: '食材', snippet: highlightSnippet(ing.name, q) }
+    }
+  }
+  // 收藏夹
+  const collectionNames = props.collections
+    .filter((c) => item.recipe.collectionIds.includes(c.id))
+    .map((c) => c.name)
+  for (const name of collectionNames) {
+    if (name.toLowerCase().includes(q)) {
+      return { section: '收藏夹', snippet: highlightSnippet(name, q) }
+    }
+  }
+  return null
+}
+
+/** 截取匹配处附近文本，用 <mark> 标记匹配部分 */
+function highlightSnippet(text: string, query: string): string {
+  const idx = text.toLowerCase().indexOf(query)
+  if (idx === -1) return text
+  const start = Math.max(0, idx - 10)
+  const end = Math.min(text.length, idx + query.length + 10)
+  const prefix = start > 0 ? '…' : ''
+  const suffix = end < text.length ? '…' : ''
+  return `${prefix}${text.slice(start, end)}${suffix}`
+}
+
 /** 搜索结果——全库匹配菜名+食材+收藏夹名，按当前排序配置排列。 */
-const results = computed(() => {
+interface SearchResult {
+  item: RecipeListItem
+  match: MatchSection | null
+}
+
+const results = computed<SearchResult[]>(() => {
   const q = props.searchQuery
   if (!q.trim()) return []
   return [...props.items]
@@ -48,11 +97,28 @@ const results = computed(() => {
         q,
       )
     })
-    .sort((a, b) => compareItems(toSortable(a), toSortable(b), props.sortConfig))
+    .map((item) => ({
+      item,
+      match: findMatchSection(item, q),
+    }))
+    .sort((a, b) => compareItems(toSortable(a.item), toSortable(b.item), props.sortConfig))
 })
 
 function onInput(e: Event) {
   emit('updateSearchQuery', (e.target as HTMLInputElement).value)
+}
+
+/** 把 snippet 中的匹配部分用 <mark> 标记 */
+function highlightHtml(snippet: string): string {
+  const q = props.searchQuery.trim()
+  if (!q) return snippet
+  const idx = snippet.toLowerCase().indexOf(q.toLowerCase())
+  if (idx === -1) return snippet
+  return (
+    snippet.slice(0, idx) +
+    '<mark>' + snippet.slice(idx, idx + q.length) + '</mark>' +
+    snippet.slice(idx + q.length)
+  )
 }
 
 // ── 排序键菜单 ───────────────────────────────────────────
@@ -98,14 +164,17 @@ onUnmounted(() => document.removeEventListener('click', closeMenus))
 
     <!-- 搜索框 + 排序 -->
     <div class="search-bar">
-      <input
-        ref="searchInput"
-        :value="searchQuery"
-        type="search"
-        placeholder="按菜名或食材搜索…"
-        class="search-input"
-        @input="onInput"
-      />
+      <div class="search-input-wrap">
+        <input
+          ref="searchInput"
+          :value="searchQuery"
+          type="text"
+          placeholder="按菜名或食材搜索…"
+          class="search-input"
+          @input="onInput"
+        />
+        <button v-if="searchQuery" class="search-clear" @click="emit('updateSearchQuery', '')">✕</button>
+      </div>
       <div class="sort-bar">
         <div class="sort-key-wrapper" @click.stop>
           <button class="sort-key-btn" @click="toggleSortKeyMenu">
@@ -140,12 +209,16 @@ onUnmounted(() => document.removeEventListener('click', closeMenus))
 
     <ul v-else-if="results.length > 0" class="search-list">
       <li
-        v-for="item in results"
-        :key="item.recipe.id"
+        v-for="result in results"
+        :key="result.item.recipe.id"
         class="search-item"
-        @click="emit('select', item.recipe.id)"
+        @click="emit('select', result.item.recipe.id)"
       >
-        <span class="item-title">{{ item.version.title }}</span>
+        <span class="item-title">{{ result.item.version.title }}</span>
+        <div v-if="result.match" class="match-info">
+          <span class="match-section">{{ result.match.section }}</span>
+          <span class="match-snippet" v-html="highlightHtml(result.match.snippet)"></span>
+        </div>
       </li>
     </ul>
 
@@ -196,18 +269,48 @@ onUnmounted(() => document.removeEventListener('click', closeMenus))
   margin-bottom: 16px;
 }
 
-.search-input {
+.search-input-wrap {
   flex: 1;
-  padding: 12px 16px;
+  position: relative;
+}
+
+.search-input {
+  width: 100%;
+  padding: 12px 40px 12px 16px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
-  font-size: 17px;
+  font-size: 16px;
   font-family: inherit;
   box-sizing: border-box;
   color: var(--text-primary);
   transition: border-color 200ms var(--ease-out),
               box-shadow 200ms var(--ease-out);
+}
+
+.search-clear {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--border-default);
+  border-radius: 50%;
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  padding: 0;
+}
+
+.search-clear:hover {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
 }
 
 .search-input::placeholder {
@@ -379,6 +482,37 @@ onUnmounted(() => document.removeEventListener('click', closeMenus))
   font-weight: 500;
   color: var(--text-primary);
   transition: color var(--dur-fast) var(--ease-out);
+}
+
+.match-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.match-section {
+  font-size: 11px;
+  color: var(--accent-primary);
+  background: rgba(76, 175, 80, 0.12);
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.match-snippet {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.match-snippet mark {
+  background: rgba(76, 175, 80, 0.25);
+  color: var(--accent-primary);
+  border-radius: 2px;
+  padding: 0 1px;
 }
 
 @media (prefers-reduced-motion: reduce) {
