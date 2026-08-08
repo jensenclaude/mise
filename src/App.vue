@@ -731,25 +731,25 @@ async function handleImportRecipeFile(event: Event) {
 * {
   box-sizing: border-box;
   scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
+  scrollbar-color: rgba(76, 175, 80, 0.25) transparent;
 }
 
-/* 自动隐藏滑块——平时透明不占视觉空间，hover 弹簧显示 */
+/* 滑块——平时淡绿可见，hover/focus 弹簧加深 */
 *::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 *::-webkit-scrollbar-track {
   background: transparent;
 }
 *::-webkit-scrollbar-thumb {
-  background-color: transparent;
-  border-radius: 3px;
+  background-color: rgba(76, 175, 80, 0.25);
+  border-radius: 4px;
   transition: background-color 0.3s var(--ease-spring);
 }
 *:hover::-webkit-scrollbar-thumb,
 *:focus-within::-webkit-scrollbar-thumb {
-  background-color: rgba(76, 175, 80, 0.4);
+  background-color: rgba(76, 175, 80, 0.6);
 }
 
 body {
