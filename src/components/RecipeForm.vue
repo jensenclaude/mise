@@ -6,6 +6,7 @@ import { DIFFICULTY_LABELS } from '../domain/recipe-service'
 import type { Repository } from '../domain/repository'
 import { getImageUrl } from '../image-cache'
 import ImageInput from './ImageInput.vue'
+import draggable from 'vuedraggable'
 import ClassificationTreeSelect from './ClassificationTreeSelect.vue'
 
 const props = defineProps<{
@@ -95,6 +96,16 @@ function removeIngredient(index: number) {
 }
 
 // ── 步骤行操作 ───────────────────────────────────────────
+
+/** 步骤拖拽后同步重排 stepImages 数组，保持与 steps 对齐 */
+function onStepDragEnd(evt: { oldIndex: number; newIndex: number }) {
+  const { oldIndex, newIndex } = evt
+  if (oldIndex === newIndex) return
+  const arr = [...stepImages.value]
+  const [moved] = arr.splice(oldIndex, 1)
+  arr.splice(newIndex, 0, moved)
+  stepImages.value = arr
+}
 
 function addStep() {
   form.value.steps.push({ order: form.value.steps.length + 1, description: '', duration: null, imageRefs: [] })
@@ -237,15 +248,20 @@ function handleSubmit() {
     <div class="field">
       <label class="field-label">食材</label>
       <div v-if="form.ingredients.length === 0" class="empty-hint">还没有食材</div>
-      <div v-for="(ing, i) in form.ingredients" :key="i" class="ingredient-row">
-        <input v-model="ing.name" type="text" placeholder="食材名" class="ing-name" />
-        <input v-model="ing.amount" type="text" placeholder="用量" class="ing-amount" />
-        <input v-model="ing.unit" type="text" placeholder="单位" class="ing-unit" />
-        <label class="ing-optional">
-          <input v-model="ing.optional" type="checkbox" /> 可选
-        </label>
-        <button class="btn-remove" @click="removeIngredient(i)">✕</button>
-      </div>
+      <draggable v-model="form.ingredients" :item-key="(_: Ingredient, i: number) => i" handle=".drag-handle" :animation="200">
+        <template #item="{ element, index }">
+          <div class="ingredient-row">
+            <span class="drag-handle" title="拖动排序">⠿</span>
+            <input v-model="element.name" type="text" placeholder="食材名" class="ing-name" />
+            <input v-model="element.amount" type="text" placeholder="用量" class="ing-amount" />
+            <input v-model="element.unit" type="text" placeholder="单位" class="ing-unit" />
+            <label class="ing-optional">
+              <input v-model="element.optional" type="checkbox" /> 可选
+            </label>
+            <button class="btn-remove" @click="removeIngredient(index)">✕</button>
+          </div>
+        </template>
+      </draggable>
       <button class="btn-add" @click="addIngredient">+ 添加食材</button>
     </div>
 
@@ -253,19 +269,24 @@ function handleSubmit() {
     <div class="field">
       <label class="field-label">步骤</label>
       <div v-if="form.steps.length === 0" class="empty-hint">还没有步骤</div>
-      <div v-for="(step, i) in form.steps" :key="i" class="step-block">
-        <div class="step-row">
-          <span class="step-order">{{ i + 1 }}.</span>
-          <textarea
-            v-model="step.description"
-            placeholder="步骤描述"
-            class="step-description"
-            rows="2"
-          ></textarea>
-          <button class="btn-remove" @click="removeStep(i)">✕</button>
-        </div>
-        <ImageInput v-model="stepImages[i]" kind="step" label="步骤图" @preview="emit('previewImage', $event)" />
-      </div>
+      <draggable v-model="form.steps" :item-key="(_: Step, i: number) => i" handle=".drag-handle" :animation="200" @end="onStepDragEnd">
+        <template #item="{ element, index }">
+          <div class="step-block">
+            <div class="step-row">
+              <span class="drag-handle" title="拖动排序">⠿</span>
+              <span class="step-order">{{ index + 1 }}.</span>
+              <textarea
+                v-model="element.description"
+                placeholder="步骤描述"
+                class="step-description"
+                rows="2"
+              ></textarea>
+              <button class="btn-remove" @click="removeStep(index)">✕</button>
+            </div>
+            <ImageInput v-model="stepImages[index]" kind="step" label="步骤图" @preview="emit('previewImage', $event)" />
+          </div>
+        </template>
+      </draggable>
       <button class="btn-add" @click="addStep">+ 添加步骤</button>
     </div>
 
@@ -422,6 +443,25 @@ function handleSubmit() {
 
 .textarea-input {
   resize: vertical;
+}
+
+.drag-handle {
+  cursor: grab;
+  color: var(--text-muted);
+  font-size: 20px;
+  line-height: 1;
+  user-select: none;
+  flex-shrink: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+.drag-handle:hover {
+  color: var(--accent-primary);
+}
+.drag-handle:active {
+  cursor: grabbing;
 }
 
 .ingredient-row {

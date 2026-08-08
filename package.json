@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "dexie": "^4.4.4",
-    "vue": "^3.5.40"
+    "vue": "^3.5.40",
+    "vuedraggable": "^4.1.0"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.4",
