@@ -1283,8 +1283,11 @@ function navigateTo(id: string | null) {
   border: 2px solid var(--border-default);
   border-radius: 4px;
   cursor: pointer;
-  flex-shrink: 0;
-  margin-left: -18px;
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
   transition: all var(--dur-fast) var(--ease-out);
 }
 .batch-checkbox:hover {
