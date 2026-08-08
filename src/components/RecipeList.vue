@@ -1054,7 +1054,7 @@ function navigateTo(id: string | null) {
 .btn-create {
   background: var(--accent-primary);
   color: var(--bg-base);
-  border: none;
+  border: 1px solid transparent;
   border-radius: var(--radius-full);
   padding: 8px 20px;
   font-size: 15px;
