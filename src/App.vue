@@ -706,7 +706,7 @@ async function handleImportRecipeFile(event: Event) {
   --shadow-lg: 0 8px 32px rgba(0,0,0,0.5);
 
   /* 字体 */
-  --font-display: Georgia, 'Songti SC', 'STSong', 'Source Han Serif SC', 'Noto Serif SC', serif;
+  --font-display: Georgia, 'Songti SC', 'Songti TC', 'STSong', 'Source Han Serif SC', 'Noto Serif SC', '宋体', 'SimSun', serif;
   --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
   /* 圆角 */
