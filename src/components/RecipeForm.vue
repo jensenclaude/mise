@@ -461,6 +461,34 @@ function handleSubmit() {
 }
 
 .ingredient-row .text-input,
+/* number input 上下箭头美化 */
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 22px;
+  margin: 0;
+  background-color: var(--bg-surface);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M5 0L10 6L0 6Z' fill='%234CAF50'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M5 6L10 0L0 0Z' fill='%234CAF50'/%3E%3C/svg%3E");
+  background-size: 10px 6px;
+  background-position: center 3px, center calc(100% - 3px);
+  background-repeat: no-repeat;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  opacity: 0.7;
+  transition: all var(--dur-fast) var(--ease-out);
+}
+input[type="number"]::-webkit-inner-spin-button:hover {
+  opacity: 1;
+  border-color: var(--accent-primary);
+}
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 .ingredient-row input[type="text"] {
   padding: 6px 10px;
   font-size: 14px;
