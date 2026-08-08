@@ -13,26 +13,33 @@ const emit = defineEmits<{
 
 const open = ref(false)
 
-/** 树节点——带深度信息，用于缩进渲染。 */
+/** 树节点——带深度、是否末尾、祖先链信息，用于渲染树形分支符号。 */
 interface TreeNode {
   classification: Classification
   depth: number
+  isLast: boolean
+  ancestors: boolean[]
   children: TreeNode[]
 }
 
 /** 从 classifications 数组构建树，根级 parentId=null。 */
 const tree = computed<TreeNode[]>(() => {
-  const build = (parentId: string | null, depth: number): TreeNode[] => {
-    return props.classifications
+  const build = (parentId: string | null, depth: number, ancestors: boolean[]): TreeNode[] => {
+    const nodes = props.classifications
       .filter((c) => c.parentId === parentId)
       .sort((a, b) => a.name.localeCompare(b.name, 'zh', { numeric: true, sensitivity: 'base' }))
-      .map((c) => ({
+    return nodes.map((c, i) => {
+      const isLast = i === nodes.length - 1
+      return {
         classification: c,
         depth,
-        children: build(c.id, depth + 1),
-      }))
+        isLast,
+        ancestors,
+        children: build(c.id, depth + 1, [...ancestors, isLast]),
+      }
+    })
   }
-  return build(null, 0)
+  return build(null, 0, [])
 })
 
 /** 扁平化树为线性列表，保留深度，用于递归渲染下拉项。 */
@@ -47,6 +54,18 @@ const flatNodes = computed<TreeNode[]>(() => {
   walk(tree.value)
   return result
 })
+
+/** 生成树形前缀：祖先层 last→空格，非last→│；自身 last→└─，非last→├─ */
+function treePrefix(node: TreeNode): string {
+  let s = ''
+  for (const ancestorIsLast of node.ancestors) {
+    s += ancestorIsLast ? '   ' : '│  '
+  }
+  if (node.depth > 0) {
+    s += node.isLast ? '└─ ' : '├─ '
+  }
+  return s
+}
 
 /** 当前选中分类的完整路径文本，如 "肉类 / 牛肉"。null 显示"未分类"。 */
 const displayText = computed(() => {
@@ -103,10 +122,9 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
         :key="node.classification.id"
         class="tree-option"
         :class="{ active: modelValue === node.classification.id }"
-        :style="{ paddingLeft: `${12 + node.depth * 20}px` }"
         @click="select(node.classification.id)"
       >
-        <span v-if="node.depth > 0" class="tree-indent">└ </span>
+        <span class="tree-prefix">{{ treePrefix(node) }}</span>
         <span class="tree-option-name">{{ node.classification.name }}</span>
       </li>
     </ul>
@@ -187,6 +205,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
   padding: 6px 12px;
   cursor: pointer;
   font-size: 14px;
+  font-family: 'Menlo', 'Monaco', 'Consolas', monospace;
   display: flex;
   align-items: center;
   white-space: nowrap;
@@ -204,10 +223,11 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
   font-weight: 600;
 }
 
-.tree-indent {
+.tree-prefix {
   color: var(--text-muted);
-  font-size: 12px;
-  margin-right: 2px;
+  font-size: 13px;
+  white-space: pre;
+  flex-shrink: 0;
 }
 
 .tree-option-name {
