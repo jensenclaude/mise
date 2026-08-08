@@ -242,11 +242,11 @@ async function toggleCollection(colId: string) {
 
     <div class="meta-row">
       <span v-if="classification" class="meta-item">分类：{{ classification.name }}</span>
-      <span v-if="version.cookingTime !== null" class="meta-item">
-        烹饪时间：{{ version.cookingTime }} 分钟
-      </span>
       <span v-if="version.difficulty" class="meta-item" :class="`difficulty-${version.difficulty}`">
         难度：{{ DIFFICULTY_LABELS[version.difficulty] }}
+      </span>
+      <span v-if="version.cookingTime !== null" class="meta-item">
+        烹饪时间：{{ version.cookingTime }} 分钟
       </span>
       <span class="meta-item meta-count">做过 {{ attempts.length }} 次</span>
     </div>
