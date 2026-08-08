@@ -100,6 +100,23 @@ const directRecipes = computed<RecipeListItem[]>(() => {
 
 // ── 子树 ─────────────────────────────────────────────────
 
+/** 统计某分类子树下（含自身及所有递归子分类）的菜谱数。 */
+function countRecipesInSubtree(classificationId: string): number {
+  const ids = new Set<string>([classificationId])
+  const collect = (parentId: string) => {
+    for (const c of props.classifications) {
+      if (c.parentId === parentId && !ids.has(c.id)) {
+        ids.add(c.id)
+        collect(c.id)
+      }
+    }
+  }
+  collect(classificationId)
+  return props.items.filter((item) =>
+    item.recipe.classificationId && ids.has(item.recipe.classificationId),
+  ).length
+}
+
 /** 当前分类子树的所有分类 id（含自身）。根目录时为 null（代表全部）。 */
 const subtreeIds = computed<Set<string> | null>(() => {
   if (props.currentClassificationId === null) return null
@@ -140,6 +157,8 @@ interface MixedItem {
   classification?: Classification
   collection?: Collection
   item?: RecipeListItem
+  /** 分类子树下的菜谱总数（仅分类项有） */
+  recipeCount?: number
 }
 
 /** 把 RecipeListItem 适配为可排序项。 */
@@ -204,6 +223,7 @@ const mixedList = computed<MixedItem[]>(() => {
     name: c.name,
     type: 'classification' as const,
     classification: c,
+    recipeCount: countRecipesInSubtree(c.id),
   }))
   const recipes: MixedItem[] = displayRecipes.value.map((item) => ({
     id: item.recipe.id,
@@ -881,6 +901,7 @@ function navigateTo(id: string | null) {
         />
         <template v-else>
           <span v-if="entry.type === 'classification'" class="classification-name">{{ entry.name }}</span>
+          <span v-if="entry.type === 'classification' && entry.recipeCount !== undefined" class="classification-count">{{ entry.recipeCount }}</span>
           <span v-else-if="entry.type === 'collection'" class="classification-name">{{ entry.name }}</span>
           <template v-else>
             <LazyImage
@@ -1628,6 +1649,14 @@ function navigateTo(id: string | null) {
   font-weight: 500;
   color: var(--text-primary);
   transition: color var(--dur-fast) var(--ease-out);
+}
+
+.classification-count {
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--bg-surface);
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
 }
 
 .list-divider {
