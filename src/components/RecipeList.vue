@@ -258,6 +258,46 @@ const allSelected = computed(() =>
   mixedList.value.length > 0 && selectedIds.value.size === mixedList.value.length,
 )
 
+/** 选中的项里是否含收藏夹 */
+const selectedHasCollection = computed(() =>
+  [...selectedIds.value].some((id) =>
+    mixedList.value.find((m) => m.id === id)?.type === 'collection',
+  ),
+)
+/** 选中的项里是否含非收藏夹（recipe/分类） */
+const selectedHasNonCollection = computed(() =>
+  [...selectedIds.value].some((id) => {
+    const t = mixedList.value.find((m) => m.id === id)?.type
+    return t === 'recipe' || t === 'classification'
+  }),
+)
+/** 是否含分类（删除提示文案用） */
+const selectedHasClassification = computed(() =>
+  [...selectedIds.value].some((id) =>
+    mixedList.value.find((m) => m.id === id)?.type === 'classification',
+  ),
+)
+
+/** 移动至分类：不含收藏夹才可用（收藏夹不能移分类） */
+const canMove = computed(() => selectedIds.value.size > 0 && !selectedHasCollection.value)
+/** 删除：不混合收藏夹+其他类型才可用 */
+const canDelete = computed(() =>
+  selectedIds.value.size > 0 &&
+  !(selectedHasCollection.value && selectedHasNonCollection.value),
+)
+
+/** 删除确认文案——按选中类型 */
+function batchDeleteMsg(): string {
+  const count = selectedIds.value.size
+  if (selectedHasCollection.value && !selectedHasNonCollection.value) {
+    return `确定删除选中的 ${count} 个收藏夹？收藏夹内的菜谱不会被删除，只是取消关联。`
+  }
+  if (selectedHasClassification.value) {
+    return `确定删除选中的 ${count} 项？分类删除会级联子树，全部进入回收站可恢复。`
+  }
+  return `确定删除选中的 ${count} 道菜谱？全部进入回收站可恢复。`
+}
+
 function toggleSelectAll() {
   if (allSelected.value) {
     selectedIds.value = new Set()
@@ -269,7 +309,7 @@ function toggleSelectAll() {
 async function batchDelete() {
   const count = selectedIds.value.size
   if (count === 0) return
-  if (!await showConfirm(`确定删除选中的 ${count} 项？分类删除会级联子树，全部进入回收站可恢复。`)) return
+  if (!await showConfirm(batchDeleteMsg())) return
   for (const id of selectedIds.value) {
     const item = mixedList.value.find((m) => m.id === id)
     if (!item) continue
@@ -414,7 +454,7 @@ async function handleDelete(item: MixedItem) {
   closeItemMenu()
   if (item.type === 'classification') {
     const { subClassifications, recipes } = await countSubtree(props.repo, item.id)
-    const msg = `删除 '${item.name}' 将同时删除其下 ${subClassifications} 个子分类和 ${recipes} 道菜谱（含制作记录），全部进入回收站可恢复。`
+    const msg = `删除 '${item.name}' 将同时删除其下 ${subClassifications} 个子分类和 ${recipes} 道菜谱（含制作记录），全部进入回收站。`
     if (await showConfirm(msg)) {
       await trashClassification(props.repo, item.id)
       emit('classificationsChanged')
@@ -670,8 +710,8 @@ function navigateTo(id: string | null) {
       </template>
       <template v-else>
         <button class="btn-batch-action" @click="toggleSelectAll">{{ allSelected ? '取消全选' : '全选' }}</button>
-        <button class="btn-batch-action" :disabled="selectedIds.size === 0" @click="showMoveTarget = !showMoveTarget">移动至分类</button>
-        <button class="btn-batch-danger" :disabled="selectedIds.size === 0" @click="batchDelete">删除({{ selectedIds.size }})</button>
+        <button class="btn-batch-action" :disabled="!canMove" @click="showMoveTarget = !showMoveTarget">移动至分类</button>
+        <button class="btn-batch-danger" :disabled="!canDelete" @click="batchDelete">删除({{ selectedIds.size }})</button>
         <button class="btn-batch-cancel" @click="exitBatch">取消</button>
       </template>
     </div>
