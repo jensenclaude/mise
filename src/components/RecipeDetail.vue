@@ -431,8 +431,11 @@ async function toggleCollection(colId: string) {
   background: var(--bg-elevated);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-full);
-  padding: 6px 16px;
+  padding: 0 16px;
   font-size: 14px;
+  height: 32px;
+  line-height: 30px;
+  box-sizing: border-box;
   cursor: pointer;
   color: var(--text-primary);
   font-family: inherit;
@@ -465,9 +468,11 @@ async function toggleCollection(colId: string) {
   border: 1px solid var(--border-default);
   background: var(--bg-elevated);
   border-radius: var(--radius-full);
-  padding: 6px 20px;
+  padding: 0 16px;
   font-size: 14px;
-  min-width: 64px;
+  height: 32px;
+  line-height: 30px;
+  box-sizing: border-box;
   font-family: var(--font-display);
 }
 
