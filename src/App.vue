@@ -732,6 +732,7 @@ async function handleImportRecipeFile(event: Event) {
   box-sizing: border-box;
   scrollbar-width: thin;
   scrollbar-color: rgba(76, 175, 80, 0.25) transparent;
+  scrollbar-gutter: stable;
 }
 
 /* 滑块——平时淡绿可见，hover/focus 弹簧加深 */
