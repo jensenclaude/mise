@@ -593,6 +593,7 @@ async function toggleCollection(colId: string) {
   color: var(--text-secondary);
   margin: 0 0 12px;
   line-height: 1.6;
+  font-family: var(--font-display);
 }
 
 .cover-images {

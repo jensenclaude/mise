@@ -361,10 +361,14 @@ function handleSubmit() {
 
 .field-label {
   display: block;
-  font-size: 14px;
-  font-weight: 600;
-  margin-bottom: 6px;
-  color: var(--text-secondary);
+  font-size: 20px;
+  font-weight: 700;
+  margin: 0 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--accent-primary);
+  color: var(--accent-primary);
+  font-family: var(--font-display);
+  letter-spacing: 0.3px;
 }
 
 .required {
