@@ -854,7 +854,7 @@ main {
   display: flex;
   gap: 4px;
   max-width: calc(100vw - 24px);
-  min-width: 280px;
+  min-width: 320px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-full);
