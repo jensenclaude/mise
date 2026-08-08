@@ -254,6 +254,18 @@ function isSelected(id: string) {
   return selectedIds.value.has(id)
 }
 
+const allSelected = computed(() =>
+  mixedList.value.length > 0 && selectedIds.value.size === mixedList.value.length,
+)
+
+function toggleSelectAll() {
+  if (allSelected.value) {
+    selectedIds.value = new Set()
+  } else {
+    selectedIds.value = new Set(mixedList.value.map((m) => m.id))
+  }
+}
+
 async function batchDelete() {
   const count = selectedIds.value.size
   if (count === 0) return
@@ -657,6 +669,7 @@ function navigateTo(id: string | null) {
         <button class="btn-batch" @click="enterBatch">批量操作</button>
       </template>
       <template v-else>
+        <button class="btn-batch-action" @click="toggleSelectAll">{{ allSelected ? '取消全选' : '全选' }}</button>
         <button class="btn-batch-action" :disabled="selectedIds.size === 0" @click="showMoveTarget = !showMoveTarget">移动至</button>
         <button class="btn-batch-danger" :disabled="selectedIds.size === 0" @click="batchDelete">删除({{ selectedIds.size }})</button>
         <button class="btn-batch-cancel" @click="exitBatch">取消</button>
@@ -668,6 +681,7 @@ function navigateTo(id: string | null) {
       <ClassificationTreeSelect
         v-model="targetClassificationId"
         :classifications="classifications"
+        :default-open="true"
         @update:modelValue="batchMoveTo"
       />
     </div>

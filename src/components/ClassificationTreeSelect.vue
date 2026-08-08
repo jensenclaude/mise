@@ -5,13 +5,14 @@ import type { Classification } from '../db'
 const props = defineProps<{
   modelValue: string | null
   classifications: Classification[]
+  defaultOpen?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [value: string | null]
 }>()
 
-const open = ref(false)
+const open = ref(props.defaultOpen ?? false)
 
 /** 树节点——带深度、是否末尾、祖先链信息，用于渲染树形分支符号。 */
 interface TreeNode {
