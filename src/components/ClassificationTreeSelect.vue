@@ -183,6 +183,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
   left: 0;
   right: 0;
   max-height: 280px;
+  overflow-x: auto;
   overflow-y: auto;
   list-style: none;
   margin: 4px 0 0;
