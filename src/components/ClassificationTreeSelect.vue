@@ -8,6 +8,7 @@ const props = defineProps<{
   defaultOpen?: boolean
   hideTrigger?: boolean
   disabledId?: string | null
+  disabledIds?: string[]
 }>()
 
 const emit = defineEmits<{
@@ -59,6 +60,13 @@ const flatNodes = computed<TreeNode[]>(() => {
 })
 
 /** 生成树形前缀：祖先层 last→空格，非last→│；自身 last→└─，非last→├─ */
+/** 判断某分类 id 是否应被禁用 */
+function isDisabled(id: string): boolean {
+  if (id === props.disabledId) return true
+  if (props.disabledIds?.includes(id)) return true
+  return false
+}
+
 function treePrefix(node: TreeNode): string {
   let s = ''
   for (const ancestorIsLast of node.ancestors) {
@@ -124,8 +132,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
         v-for="node in flatNodes"
         :key="node.classification.id"
         class="tree-option"
-        :class="{ active: modelValue === node.classification.id, disabled: node.classification.id === props.disabledId }"
-        @click="node.classification.id !== props.disabledId && select(node.classification.id)"
+        :class="{ active: modelValue === node.classification.id, disabled: isDisabled(node.classification.id) }"
+        @click="!isDisabled(node.classification.id) && select(node.classification.id)"
       >
         <span class="tree-prefix">{{ treePrefix(node) }}</span>
         <span class="tree-option-name">{{ node.classification.name }}</span>

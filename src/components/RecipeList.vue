@@ -100,22 +100,36 @@ const directRecipes = computed<RecipeListItem[]>(() => {
 
 // ── 子树 ─────────────────────────────────────────────────
 
-/** 统计某分类子树下（含自身及所有递归子分类）的菜谱数。 */
-function countRecipesInSubtree(classificationId: string): number {
-  const ids = new Set<string>([classificationId])
-  const collect = (parentId: string) => {
-    for (const c of props.classifications) {
-      if (c.parentId === parentId && !ids.has(c.id)) {
-        ids.add(c.id)
-        collect(c.id)
-      }
-    }
+/** 预计算：每个分类 id → 子树下（含自身）的菜谱总数。一次性遍历，避免重复递归。 */
+const recipeCountByClassification = computed<Map<string, number>>(() => {
+  // 1. 构建 parentId → childIds 映射
+  const childrenMap = new Map<string | null, string[]>()
+  for (const c of props.classifications) {
+    const list = childrenMap.get(c.parentId) ?? []
+    list.push(c.id)
+    childrenMap.set(c.parentId, list)
   }
-  collect(classificationId)
-  return props.items.filter((item) =>
-    item.recipe.classificationId && ids.has(item.recipe.classificationId),
-  ).length
-}
+  // 2. 递归收集每个分类的子树 id 集
+  const subtreeIds = new Map<string, Set<string>>()
+  const collectSubtree = (id: string): Set<string> => {
+    if (subtreeIds.has(id)) return subtreeIds.get(id)!
+    const ids = new Set<string>([id])
+    for (const childId of childrenMap.get(id) ?? []) {
+      for (const sid of collectSubtree(childId)) ids.add(sid)
+    }
+    subtreeIds.set(id, ids)
+    return ids
+  }
+  for (const c of props.classifications) collectSubtree(c.id)
+  // 3. 统计每个分类的菜谱数
+  const counts = new Map<string, number>()
+  for (const [catId, ids] of subtreeIds) {
+    counts.set(catId, props.items.filter((item) =>
+      item.recipe.classificationId && ids.has(item.recipe.classificationId),
+    ).length)
+  }
+  return counts
+})
 
 /** 当前分类子树的所有分类 id（含自身）。根目录时为 null（代表全部）。 */
 const subtreeIds = computed<Set<string> | null>(() => {
@@ -223,7 +237,7 @@ const mixedList = computed<MixedItem[]>(() => {
     name: c.name,
     type: 'classification' as const,
     classification: c,
-    recipeCount: countRecipesInSubtree(c.id),
+    recipeCount: recipeCountByClassification.value.get(c.id) ?? 0,
   }))
   const recipes: MixedItem[] = displayRecipes.value.map((item) => ({
     id: item.recipe.id,
@@ -327,6 +341,27 @@ const canExport = computed(() =>
   !(selectedHasCollection.value && selectedHasNonCollection.value),
 )
 
+/** 选中的分类及其所有子分类的 id——移动至分类时禁用这些目标 */
+const disabledClassificationIds = computed(() => {
+  const ids = new Set<string>()
+  for (const id of selectedIds.value) {
+    const item = mixedList.value.find((m) => m.id === id)
+    if (item?.type !== 'classification') continue
+    ids.add(id)
+    // 递归收集子分类
+    const collect = (parentId: string) => {
+      for (const c of props.classifications) {
+        if (c.parentId === parentId && !ids.has(c.id)) {
+          ids.add(c.id)
+          collect(c.id)
+        }
+      }
+    }
+    collect(id)
+  }
+  return [...ids]
+})
+
 /** 删除确认文案——按选中类型 */
 function batchDeleteMsg(): string {
   const count = selectedIds.value.size
@@ -351,6 +386,7 @@ async function batchDelete() {
   const count = selectedIds.value.size
   if (count === 0) return
   if (!await showConfirm(batchDeleteMsg())) return
+  const errors: string[] = []
   for (const id of selectedIds.value) {
     const item = mixedList.value.find((m) => m.id === id)
     if (!item) continue
@@ -363,8 +399,11 @@ async function batchDelete() {
         await deleteCollection(props.repo, id)
       }
     } catch (e) {
-      await showAlert('删除失败：' + (e instanceof Error ? e.message : String(e)))
+      errors.push(`${item.name}: ${e instanceof Error ? e.message : String(e)}`)
     }
+  }
+  if (errors.length > 0) {
+    await showAlert(`${count - errors.length} 项删除成功，${errors.length} 项失败：\n${errors.join('\n')}`)
   }
   emit('classificationsChanged')
   emit('collectionsChanged')
@@ -785,6 +824,7 @@ function navigateTo(id: string | null) {
         :default-open="true"
         :hide-trigger="true"
         :disabled-id="currentClassificationId"
+        :disabled-ids="disabledClassificationIds"
         @update:modelValue="batchMoveTo"
       />
     </div>
