@@ -324,7 +324,7 @@ async function toggleCollection(colId: string) {
         </div>
         <textarea
           v-model="attemptNarrative"
-          placeholder="叙述（可选）：发生什么、哪里失败、下次怎么改…"
+          placeholder="叙述（可选）：发生什么、哪里失败、怎么改进…"
           class="attempt-narrative-input"
           rows="1"
         ></textarea>
@@ -486,15 +486,16 @@ async function toggleCollection(colId: string) {
 .version-panel {
   position: absolute;
   top: 100%;
-  right: 0;
+  left: 0;
   margin-top: 4px;
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
   min-width: 240px;
+  max-width: calc(100vw - 32px);
   z-index: 50;
-  transform-origin: top center;
+  transform-origin: top left;
   animation: dropdownIn 200ms var(--ease-out);
 }
 
