@@ -50,6 +50,7 @@ const emit = defineEmits<{
   renameRecipe: [recipeId: string, newTitle: string]
   deleteRecipe: [recipeId: string]
   backFromCollection: []
+  batchExport: [classificationIds: string[], recipeIds: string[]]
 }>()
 
 // ── 模式与当前收藏夹 ─────────────────────────────────────
@@ -349,7 +350,18 @@ async function batchMoveTo(classificationId: string | null) {
   exitBatch()
 }
 
-// ── 搜索框 ───────────────────────────────────────────────
+function batchExport() {
+  const classificationIds: string[] = []
+  const recipeIds: string[] = []
+  for (const id of selectedIds.value) {
+    const item = mixedList.value.find((m) => m.id === id)
+    if (!item) continue
+    if (item.type === 'classification') classificationIds.push(id)
+    else if (item.type === 'recipe') recipeIds.push(id)
+  }
+  emit('batchExport', classificationIds, recipeIds)
+  exitBatch()
+}
 
 function onSearchInput(e: Event) {
   emit('updateSearchQuery', (e.target as HTMLInputElement).value)
@@ -712,6 +724,7 @@ function navigateTo(id: string | null) {
         <button class="btn-batch-action" @click="toggleSelectAll">{{ allSelected ? '取消全选' : '全选' }}</button>
         <button class="btn-batch-action" :disabled="!canMove" @click="showMoveTarget = !showMoveTarget">移动至分类</button>
         <button class="btn-batch-danger" :disabled="!canDelete" @click="batchDelete">删除({{ selectedIds.size }})</button>
+        <button class="btn-batch-action" :disabled="selectedIds.size === 0" @click="batchExport">导出</button>
         <button class="btn-batch-cancel" @click="exitBatch">取消</button>
       </template>
     </div>

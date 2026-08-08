@@ -14,6 +14,7 @@ import {
 } from './domain/trash-service'
 import { createBackup, serializeBackup, parseBackup, restoreBackup } from './domain/backup-service'
 import { exportRecipe, parseRecipeFile, importRecipe, recipeFileName } from './domain/recipe-export-service'
+import { exportBatch, parseBatchFile, importBatch } from './domain/batch-export-service'
 import { clearImageCache } from './image-cache'
 import { showConfirm, showAlert } from './composables/useDialog'
 import type { TrashItem } from './domain/repository'
@@ -504,7 +505,25 @@ function triggerRecipeImport() {
   recipeImportInput.value?.click()
 }
 
-/** 导入单个 .recipe.json——解析、确认、写库、刷新。 */
+/** 批量导出选中的分类+recipe 为 JSON 下载 */
+async function handleBatchExport(classificationIds: string[], recipeIds: string[]) {
+  try {
+    const data = await exportBatch(repo, classificationIds, recipeIds)
+    const json = JSON.stringify(data, null, 2)
+    const blob = new Blob([json], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    const date = new Date().toISOString().slice(0, 10)
+    a.download = `mise-export-${date}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    await showAlert('导出失败：' + (e instanceof Error ? e.message : '未知错误'))
+  }
+}
+
+/** 导入 .recipe.json 或批量导出 JSON——解析、确认、写库、刷新。 */
 async function handleImportRecipeFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
@@ -512,22 +531,48 @@ async function handleImportRecipeFile(event: Event) {
 
   try {
     const text = await file.text()
-    const recipeFile = parseRecipeFile(text)
-    const currentVersion = recipeFile.versions.find(
-      (v) => v.id === recipeFile.recipe.currentVersionId,
-    )
-    const title = currentVersion?.title ?? '未命名'
-
-    if (!await showConfirm(`导入这道菜谱「${title}」？`)) {
-      input.value = ''
-      return
+    // 先尝试解析为批量导出格式
+    let isBatch = false
+    try {
+      const parsed = JSON.parse(text)
+      if (parsed.format === 'mise-batch-export') {
+        isBatch = true
+      }
+    } catch {
+      // 不是 JSON，交给 parseRecipeFile 报错
     }
 
-    await importRecipe(repo, recipeFile)
-    await loadData()
-    // 导入后菜谱出现在根目录（未分类）——切回根目录让它可见
-    currentClassificationId.value = null
-    await showAlert(`已导入菜谱「${title}」`)
+    if (isBatch) {
+      const batchFile = parseBatchFile(text)
+      const catCount = batchFile.tree.length
+      const recipeCount =
+        batchFile.rootRecipes.length +
+        batchFile.tree.reduce((sum, node) => sum + node.recipes.length, 0)
+      if (!await showConfirm(`导入 ${catCount} 个分类、${recipeCount} 道菜谱？同名分类会合并。`)) {
+        input.value = ''
+        return
+      }
+      await importBatch(repo, batchFile)
+      await loadData()
+      currentClassificationId.value = null
+      await showAlert(`已导入 ${catCount} 个分类、${recipeCount} 道菜谱`)
+    } else {
+      const recipeFile = parseRecipeFile(text)
+      const currentVersion = recipeFile.versions.find(
+        (v) => v.id === recipeFile.recipe.currentVersionId,
+      )
+      const title = currentVersion?.title ?? '未命名'
+
+      if (!await showConfirm(`导入这道菜谱「${title}」？`)) {
+        input.value = ''
+        return
+      }
+
+      await importRecipe(repo, recipeFile)
+      await loadData()
+      currentClassificationId.value = null
+      await showAlert(`已导入菜谱「${title}」`)
+    }
   } catch (e) {
     await showAlert(`导入失败：${e instanceof Error ? e.message : '未知错误'}`)
   } finally {
@@ -566,6 +611,7 @@ async function handleImportRecipeFile(event: Event) {
         @rename-recipe="handleRenameRecipe"
         @delete-recipe="handleDelete"
         @back-from-collection="backToCollectionList"
+        @batch-export="handleBatchExport"
       />
       <div class="backup-bar">
         <button class="btn-backup" @click="handleExport">导出备份</button>
