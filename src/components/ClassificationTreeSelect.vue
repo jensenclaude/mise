@@ -185,6 +185,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
   max-height: 280px;
   overflow-x: auto;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   list-style: none;
   margin: 4px 0 0;
   padding: 4px 0;
@@ -232,7 +233,6 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
 }
 
 .tree-option-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>
