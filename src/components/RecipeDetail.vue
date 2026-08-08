@@ -935,8 +935,8 @@ async function toggleCollection(colId: string) {
 .btn-edit-narrative {
   background: var(--bg-elevated);
   border: 1px solid var(--border-default);
-  font-size: 13px;
-  color: var(--accent-primary);
+  font-size: 14px;
+  color: var(--text-primary);
   cursor: pointer;
   padding: 4px 14px;
   font-family: inherit;
@@ -946,7 +946,8 @@ async function toggleCollection(colId: string) {
 
 .btn-edit-narrative:hover {
   background: var(--bg-hover);
-  border-color: var(--accent-primary);
+  border-color: var(--border-focus);
+  color: var(--accent-primary);
 }
 
 .btn-delete-attempt {
