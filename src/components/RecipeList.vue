@@ -723,6 +723,9 @@ function navigateTo(id: string | null) {
                 <span v-if="entry.item && entry.item.version.cookingTime" class="meta-text">
                   {{ entry.item.version.cookingTime }} 分钟
                 </span>
+                <span v-if="entry.item && entry.item.version.description" class="recipe-desc">
+                  {{ entry.item.version.description }}
+                </span>
               </div>
             </div>
           </template>
@@ -1198,6 +1201,17 @@ function navigateTo(id: string | null) {
   font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+.recipe-desc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-muted);
+  -webkit-mask-image: linear-gradient(to right, #000 60%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 60%, transparent 100%);
 }
 
 /* recipe 项 hover 上移 */
