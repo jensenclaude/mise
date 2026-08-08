@@ -27,6 +27,7 @@ import TrashBin from './components/TrashBin.vue'
 import SearchView from './components/SearchView.vue'
 import ImagePreview from './components/ImagePreview.vue'
 import Modal from './components/Modal.vue'
+import HelpModal from './components/HelpModal.vue'
 
 const repo = new DexieRepository()
 
@@ -60,6 +61,11 @@ const classifications = ref<Classification[]>([])
 const collections = ref<Collection[]>([])
 const attempts = ref<CookingAttempt[]>([])
 const ready = ref(false)
+const helpVisible = ref(false)
+
+function showHelp() {
+  helpVisible.value = true
+}
 
 // ── 回收站数据 ───────────────────────────────────────────
 
@@ -684,6 +690,7 @@ async function handleImportRecipeFile(event: Event) {
     <!-- 固定元素移出 page transition，避免 transform 破坏 fixed 定位 -->
     <button v-if="ready && view === 'list'" class="btn-trash-nav" @click="showTrash">回收站</button>
     <button v-if="ready && view === 'list'" class="btn-import-nav" @click="triggerRecipeImport">导入菜谱</button>
+    <button v-if="ready" class="btn-help-nav" @click="showHelp">?</button>
     <input
       ref="recipeImportInput"
       type="file"
@@ -701,6 +708,8 @@ async function handleImportRecipeFile(event: Event) {
     <ImagePreview ref="imagePreview" />
     <!-- 自定义弹窗（全局，Teleport 到 body） -->
     <Modal />
+    <!-- 帮助弹窗 -->
+    <HelpModal v-if="helpVisible" @close="helpVisible = false" />
   </main>
 </template>
 
@@ -899,6 +908,35 @@ main {
 .btn-import-nav:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
+  border-color: var(--border-focus);
+}
+
+.btn-help-nav {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  width: 32px;
+  height: 32px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: 50%;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  z-index: 10;
+  font-family: var(--font-display);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 1;
+}
+
+.btn-help-nav:hover {
+  background: var(--bg-hover);
+  color: var(--accent-primary);
   border-color: var(--border-focus);
 }
 
