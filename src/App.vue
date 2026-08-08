@@ -588,14 +588,6 @@ async function handleImportRecipeFile(event: Event) {
       </div>
     </div>
 
-    <!-- 固定元素移出 page transition，避免 transform 破坏 fixed 定位 -->
-    <button v-if="ready && view === 'list'" class="btn-trash-nav" @click="showTrash">回收站</button>
-    <nav v-if="ready && view === 'list'" class="tab-bar">
-      <button class="tab" :class="{ active: listMode === 'classification' }" @click="switchTab('classification')">分类</button>
-      <button class="tab" :class="{ active: listMode === 'library' }" @click="switchTab('library')">库</button>
-      <button class="tab" :class="{ active: listMode === 'collection' }" @click="switchTab('collection')">收藏夹</button>
-    </nav>
-
     <!-- 搜索视图 -->
     <SearchView
       v-else-if="view === 'search'"
@@ -675,6 +667,14 @@ async function handleImportRecipeFile(event: Event) {
     />
 
     </Transition>
+
+    <!-- 固定元素移出 page transition，避免 transform 破坏 fixed 定位 -->
+    <button v-if="ready && view === 'list'" class="btn-trash-nav" @click="showTrash">回收站</button>
+    <nav v-if="ready && view === 'list'" class="tab-bar">
+      <button class="tab" :class="{ active: listMode === 'classification' }" @click="switchTab('classification')">分类</button>
+      <button class="tab" :class="{ active: listMode === 'library' }" @click="switchTab('library')">库</button>
+      <button class="tab" :class="{ active: listMode === 'collection' }" @click="switchTab('collection')">收藏夹</button>
+    </nav>
 
     <!-- 图片预览（全局，Teleport 到 body） -->
     <ImagePreview ref="imagePreview" />
