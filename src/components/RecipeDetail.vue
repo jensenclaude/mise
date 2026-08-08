@@ -326,7 +326,7 @@ async function toggleCollection(colId: string) {
           v-model="attemptNarrative"
           placeholder="叙述（可选）：发生什么、哪里失败、下次怎么改…"
           class="attempt-narrative-input"
-          rows="2"
+          rows="1"
         ></textarea>
         <ImageInput v-model="attemptImages" kind="attempt" label="成品照" @preview="emit('previewImage', $event)" />
         <button class="btn-record" @click="handleRecord">记一次制作</button>
@@ -832,7 +832,7 @@ async function toggleCollection(colId: string) {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
   font-size: 14px;
-  font-family: inherit;
+  font-family: var(--font-display);
   background: var(--bg-base);
   color: var(--text-primary);
   transition: border-color 200ms var(--ease-out),
