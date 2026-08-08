@@ -752,6 +752,21 @@ async function handleImportRecipeFile(event: Event) {
   background-color: rgba(76, 175, 80, 0.6);
 }
 
+/* textarea resize 滑块美化 + 最小一行高度 */
+textarea {
+  min-height: 2.5em;
+}
+textarea::-webkit-resizer {
+  background: transparent;
+  background-image: linear-gradient(135deg, transparent 45%, rgba(76, 175, 80, 0.3) 45%, rgba(76, 175, 80, 0.3) 55%, transparent 55%);
+  background-size: 12px 12px;
+  background-position: bottom right;
+  background-repeat: no-repeat;
+}
+textarea::-webkit-resizer:hover {
+  background-image: linear-gradient(135deg, transparent 45%, rgba(76, 175, 80, 0.6) 45%, rgba(76, 175, 80, 0.6) 55%, transparent 55%);
+}
+
 body {
   margin: 0;
   background: var(--bg-base);
