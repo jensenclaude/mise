@@ -326,9 +326,17 @@ async function batchDelete() {
               border-color var(--dur-fast) var(--ease-out);
 }
 
+.trash-item:hover {
+  background: var(--bg-hover);
+}
+
 .trash-item.batch-selected {
   background: rgba(76, 175, 80, 0.1);
   border-color: var(--accent-primary);
+}
+
+.trash-item.batch-selected:hover {
+  background: rgba(76, 175, 80, 0.18);
 }
 
 @keyframes itemEnter {
