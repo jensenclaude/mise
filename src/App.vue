@@ -865,7 +865,7 @@ main {
 
 .tab {
   flex: 1 1 0;
-  padding: 8px 14px;
+  padding: 10px 24px;
   min-width: 0;
   white-space: nowrap;
   background: none;
