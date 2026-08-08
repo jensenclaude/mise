@@ -2,7 +2,7 @@
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import type { Recipe, RecipeVersion, Classification, Collection } from '../db'
 import type { Repository } from '../domain/repository'
-import { compareTitles, compareItems, SORT_KEY_LABELS, SORT_KEYS, type SortOrder, type SortConfig, type SortKey, type SortableItem } from '../domain/search-service'
+import { compareTitles, compareItems, toSortable, SORT_KEY_LABELS, SORT_KEYS, type SortConfig, type SortKey, type SortableItem } from '../domain/search-service'
 import {
   countSubtree,
   createSubClassification,
@@ -12,6 +12,7 @@ import { trashClassification } from '../domain/trash-service'
 import { createCollection, renameCollection, deleteCollection } from '../domain/collection-service'
 import { showConfirm, showAlert } from '../composables/useDialog'
 import LazyImage from './LazyImage.vue'
+import SortBar from './SortBar.vue'
 import { DIFFICULTY_LABELS, moveRecipe } from '../domain/recipe-service'
 import { moveClassification } from '../domain/classification-service'
 import ClassificationTreeSelect from './ClassificationTreeSelect.vue'
@@ -173,18 +174,6 @@ interface MixedItem {
   item?: RecipeListItem
   /** 分类子树下的菜谱总数（仅分类项有） */
   recipeCount?: number
-}
-
-/** 把 RecipeListItem 适配为可排序项。 */
-function toSortable(item: RecipeListItem): SortableItem {
-  return {
-    id: item.recipe.id,
-    title: item.version.title,
-    createdAt: item.recipe.createdAt,
-    updatedAt: item.recipe.lastModifiedAt,
-    difficulty: item.version.difficulty,
-    cookingTime: item.version.cookingTime,
-  }
 }
 
 const mixedList = computed<MixedItem[]>(() => {
@@ -456,32 +445,11 @@ function toggleItemMenu(id: string) {
 
 function closeItemMenu() {
   openMenuId.value = null
-  showSortKeyMenu.value = false
 }
 
 // 点击空白处关闭⋯菜单与排序键菜单（菜单 wrapper 有 @click.stop，点击菜单内不会误触）
 onMounted(() => document.addEventListener('click', closeItemMenu))
 onUnmounted(() => document.removeEventListener('click', closeItemMenu))
-
-// ── 排序键菜单 ───────────────────────────────────────────
-
-const showSortKeyMenu = ref(false)
-
-function toggleSortKeyMenu() {
-  showSortKeyMenu.value = !showSortKeyMenu.value
-}
-
-function selectSortKey(key: SortKey) {
-  showSortKeyMenu.value = false
-  emit('updateSortConfig', { ...props.sortConfig, key })
-}
-
-function toggleSortDirection() {
-  emit('updateSortConfig', {
-    ...props.sortConfig,
-    direction: props.sortConfig.direction === 'asc' ? 'desc' : 'asc',
-  })
-}
 
 // ── 项级重命名（内联编辑列表项名）────────────────────────
 
@@ -758,31 +726,7 @@ function navigateTo(id: string | null) {
         @input="onSearchInput"
         @focus="emit('enterSearch')"
       />
-      <div class="sort-bar">
-        <div class="sort-key-wrapper" @click.stop>
-          <button class="sort-key-btn" @click="toggleSortKeyMenu">
-            {{ SORT_KEY_LABELS[sortConfig.key] }} <span class="caret">▼</span>
-          </button>
-          <div v-if="showSortKeyMenu" class="sort-key-dropdown">
-            <button
-              v-for="key in SORT_KEYS"
-              :key="key"
-              class="sort-key-option"
-              :class="{ active: sortConfig.key === key }"
-              @click="selectSortKey(key)"
-            >
-              {{ SORT_KEY_LABELS[key] }}
-            </button>
-          </div>
-        </div>
-        <button
-          class="sort-dir-btn"
-          :title="sortConfig.direction === 'asc' ? '当前升序，点击切换降序' : '当前降序，点击切换升序'"
-          @click="toggleSortDirection"
-        >
-          {{ sortConfig.direction === 'asc' ? '↑' : '↓' }}
-        </button>
-      </div>
+      <SortBar :sort-config="sortConfig" @update:sort-config="emit('updateSortConfig', $event)" />
     </div>
 
     <!-- 新建按钮行 / 批量操作栏 -->
@@ -1068,96 +1012,7 @@ function navigateTo(id: string | null) {
 .search-input:focus {
   outline: none;
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
-}
-
-.sort-bar {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.sort-key-wrapper {
-  position: relative;
-}
-
-.sort-key-btn {
-  padding: 10px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-full);
-  background: var(--bg-elevated);
-  font-size: 14px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  white-space: nowrap;
-  font-family: inherit;
-}
-
-.sort-key-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-  border-color: var(--border-focus);
-}
-
-.caret {
-  font-size: 10px;
-  opacity: 0.7;
-  margin-left: 2px;
-}
-
-.sort-key-dropdown {
-  position: absolute;
-  right: 0;
-  top: 100%;
-  margin-top: 4px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-md);
-  z-index: 60;
-  min-width: 120px;
-  overflow: hidden;
-  transform-origin: top right;
-  animation: dropdownIn 200ms var(--ease-out);
-}
-
-.sort-key-option {
-  display: block;
-  width: 100%;
-  padding: 8px 16px;
-  background: none;
-  border: none;
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-  font-family: inherit;
-  color: var(--text-primary);
-}
-
-.sort-key-option:hover {
-  background: var(--bg-hover);
-}
-
-.sort-key-option.active {
-  color: var(--accent-primary);
-  font-weight: 600;
-}
-
-.sort-dir-btn {
-  padding: 10px 14px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-full);
-  background: var(--bg-elevated);
-  font-size: 16px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-family: inherit;
-}
-
-.sort-dir-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px var(--accent-primary-15);
 }
 
 /* 面包屑 + ⋯ 菜单 */
@@ -1388,7 +1243,7 @@ function navigateTo(id: string | null) {
   font-family: inherit;
 }
 .btn-batch-danger:hover {
-  background: rgba(229, 115, 115, 0.12);
+  background: var(--danger-12);
   border-color: var(--danger);
 }
 
@@ -1524,7 +1379,7 @@ function navigateTo(id: string | null) {
 }
 .meta-chip-easy {
   color: var(--accent-primary);
-  background: rgba(76, 175, 80, 0.12);
+  background: var(--accent-primary-12);
 }
 .meta-chip-medium {
   color: var(--accent-warm);
@@ -1532,7 +1387,7 @@ function navigateTo(id: string | null) {
 }
 .meta-chip-hard {
   color: var(--danger);
-  background: rgba(229, 115, 115, 0.14);
+  background: var(--danger-14);
 }
 
 .meta-text {

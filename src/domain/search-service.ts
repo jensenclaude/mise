@@ -128,3 +128,22 @@ export function compareItems(a: SortableItem, b: SortableItem, config: SortConfi
   return (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) * dir
 }
 
+/** 把 RecipeListItem 适配为可排序项（RecipeList + SearchView 共用）。 */
+import type { Recipe, RecipeVersion } from '../db'
+
+export interface RecipeListItem {
+  recipe: Recipe
+  version: RecipeVersion
+}
+
+export function toSortable(item: RecipeListItem): SortableItem {
+  return {
+    id: item.recipe.id,
+    title: item.version.title,
+    createdAt: item.recipe.createdAt,
+    updatedAt: item.recipe.lastModifiedAt,
+    difficulty: item.version.difficulty,
+    cookingTime: item.version.cookingTime,
+  }
+}
+

@@ -43,3 +43,14 @@ export function base64ToBlob(dataBase64: string, type: string): Blob {
   }
   return new Blob([bytes], { type })
 }
+
+/** 触发浏览器下载——Blob + createObjectURL + a.click + revokeObjectURL */
+export function downloadBlob(content: string, filename: string, mimeType = 'application/json') {
+  const blob = new Blob([content], { type: mimeType })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}

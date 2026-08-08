@@ -423,7 +423,7 @@ function handleSubmit() {
 .textarea-input:focus {
   outline: none;
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
+  box-shadow: 0 0 0 3px var(--accent-primary-15);
 }
 
 .select-input {
@@ -542,7 +542,7 @@ input[type="number"]::-webkit-outer-spin-button {
 .ingredient-row input[type="text"]:focus {
   outline: none;
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.15);
+  box-shadow: 0 0 0 2px var(--accent-primary-15);
 }
 .ingredient-row input[type="checkbox"] {
   appearance: none;
@@ -613,7 +613,7 @@ input[type="number"]::-webkit-outer-spin-button {
 .step-description:focus {
   outline: none;
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
+  box-shadow: 0 0 0 3px var(--accent-primary-15);
 }
 
 .step-description::placeholder {

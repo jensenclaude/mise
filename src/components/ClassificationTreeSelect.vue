@@ -231,7 +231,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
 }
 
 .tree-option.active {
-  background: rgba(76, 175, 80, 0.15);
+  background: var(--accent-primary-15);
   color: var(--accent-primary);
   font-weight: 600;
 }

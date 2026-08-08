@@ -522,11 +522,11 @@ async function toggleCollection(colId: string) {
 }
 
 .version-item-current {
-  background: rgba(76, 175, 80, 0.12);
+  background: var(--accent-primary-12);
 }
 
 .version-item-current:hover {
-  background: rgba(76, 175, 80, 0.18);
+  background: var(--accent-primary-18);
 }
 
 .version-tag {
@@ -628,7 +628,7 @@ async function toggleCollection(colId: string) {
 }
 
 .difficulty-easy {
-  background: rgba(76, 175, 80, 0.15);
+  background: var(--accent-primary-15);
   color: var(--accent-primary);
 }
 .difficulty-medium {
@@ -641,7 +641,7 @@ async function toggleCollection(colId: string) {
 }
 
 .meta-count {
-  background: rgba(76, 175, 80, 0.15);
+  background: var(--accent-primary-15);
   color: var(--accent-primary);
   font-weight: 600;
 }
@@ -845,7 +845,7 @@ async function toggleCollection(colId: string) {
 .attempt-date-input:focus {
   outline: none;
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
+  box-shadow: 0 0 0 3px var(--accent-primary-15);
 }
 
 .attempt-narrative-input {
@@ -866,7 +866,7 @@ async function toggleCollection(colId: string) {
 .attempt-narrative-input:focus {
   outline: none;
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
+  box-shadow: 0 0 0 3px var(--accent-primary-15);
 }
 
 .attempt-narrative-input::placeholder {

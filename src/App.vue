@@ -16,6 +16,7 @@ import { createBackup, serializeBackup, parseBackup, restoreBackup } from './dom
 import { exportRecipe, parseRecipeFile, importRecipe, recipeFileName } from './domain/recipe-export-service'
 import { exportBatch, parseBatchFile, importBatch } from './domain/batch-export-service'
 import { clearImageCache } from './image-cache'
+import { downloadBlob } from './domain/utils'
 import { showConfirm, showAlert } from './composables/useDialog'
 import type { TrashItem } from './domain/repository'
 import type { SortConfig } from './domain/search-service'
@@ -443,14 +444,8 @@ const importInput = ref<HTMLInputElement | null>(null)
 async function handleExport() {
   const backup = await createBackup(repo)
   const json = serializeBackup(backup)
-  const blob = new Blob([json], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
   const date = new Date().toISOString().slice(0, 10)
-  a.download = `mise-backup-${date}.json`
-  a.click()
-  URL.revokeObjectURL(url)
+  downloadBlob(json, `mise-backup-${date}.json`)
 }
 
 function triggerImport() {
@@ -491,18 +486,11 @@ const recipeImportInput = ref<HTMLInputElement | null>(null)
 /** 导出当前详情页菜谱为 .recipe.json 文件并触发浏览器下载。 */
 async function handleExportRecipe(recipeId: string) {
   const exportData = await exportRecipe(repo, recipeId)
-  // exportData 来自 repo（非响应式），直接序列化即可——不走 Vue Proxy
   const json = JSON.stringify(exportData, null, 2)
-  const blob = new Blob([json], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
   const currentVersion = exportData.versions.find(
     (v) => v.id === exportData.recipe.currentVersionId,
   )
-  a.download = recipeFileName(currentVersion?.title ?? 'recipe')
-  a.click()
-  URL.revokeObjectURL(url)
+  downloadBlob(json, recipeFileName(currentVersion?.title ?? 'recipe'))
 }
 
 function triggerRecipeImport() {
@@ -514,14 +502,8 @@ async function handleBatchExport(classificationIds: string[], recipeIds: string[
   try {
     const data = await exportBatch(repo, classificationIds, recipeIds)
     const json = JSON.stringify(data, null, 2)
-    const blob = new Blob([json], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
     const date = new Date().toISOString().slice(0, 10)
-    a.download = `mise-export-${date}.json`
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadBlob(json, `mise-export-${date}.json`)
   } catch (e) {
     await showAlert('导出失败：' + (e instanceof Error ? e.message : '未知错误'))
   }
@@ -740,6 +722,13 @@ async function handleImportRecipeFile(event: Event) {
   --border-default: rgba(245, 240, 232, 0.12);
   --border-focus: rgba(76, 175, 80, 0.5);
   --danger: #e57373;
+  --accent-primary-12: rgba(76, 175, 80, 0.12);
+  --accent-primary-14: rgba(76, 175, 80, 0.14);
+  --accent-primary-15: rgba(76, 175, 80, 0.15);
+  --accent-primary-18: rgba(76, 175, 80, 0.18);
+  --accent-primary-25: rgba(76, 175, 80, 0.25);
+  --danger-12: rgba(229, 115, 115, 0.12);
+  --danger-14: rgba(229, 115, 115, 0.14);
   --shadow-sm: 0 2px 8px rgba(0,0,0,0.3);
   --shadow-md: 0 4px 16px rgba(0,0,0,0.4);
   --shadow-lg: 0 8px 32px rgba(0,0,0,0.5);

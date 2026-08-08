@@ -268,7 +268,7 @@ async function batchDelete() {
   font-family: inherit;
 }
 .btn-batch-danger:hover {
-  background: rgba(229, 115, 115, 0.12);
+  background: var(--danger-12);
   border-color: var(--danger);
 }
 .btn-batch-danger:disabled {
@@ -336,7 +336,7 @@ async function batchDelete() {
 }
 
 .trash-item.batch-selected:hover {
-  background: rgba(76, 175, 80, 0.18);
+  background: var(--accent-primary-18);
 }
 
 @keyframes itemEnter {
@@ -393,7 +393,7 @@ async function batchDelete() {
 }
 
 .btn-delete:hover {
-  background: rgba(229, 115, 115, 0.12);
+  background: var(--danger-12);
 }
 
 .empty-state {
