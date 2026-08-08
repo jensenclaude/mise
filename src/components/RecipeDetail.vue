@@ -344,7 +344,7 @@ async function toggleCollection(colId: string) {
                 <button class="btn-edit-narrative btn-delete-attempt" @click="confirmDelete(attempt)">删除</button>
               </template>
               <template v-else>
-                <button class="btn-edit-narrative" @click="saveEdit">保存</button>
+                <button class="btn-edit-narrative btn-save-attempt" @click="saveEdit">保存</button>
                 <button class="btn-edit-narrative" @click="cancelEdit">取消</button>
               </template>
             </div>
@@ -380,7 +380,7 @@ async function toggleCollection(colId: string) {
               v-model="editingNarrative"
               placeholder="叙述（可选）"
               class="attempt-narrative-input"
-              rows="2"
+              rows="1"
             ></textarea>
             <ImageInput v-model="editingImages" kind="attempt" label="成品照" @preview="emit('previewImage', $event)" />
           </div>
@@ -927,8 +927,8 @@ async function toggleCollection(colId: string) {
 }
 
 .attempt-date {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   color: var(--accent-warm);
   font-family: var(--font-display);
 }
@@ -953,6 +953,18 @@ async function toggleCollection(colId: string) {
 
 .btn-delete-attempt {
   color: var(--danger);
+}
+
+.btn-save-attempt {
+  background: var(--accent-primary);
+  color: var(--bg-base);
+  border-color: var(--accent-primary);
+  font-weight: 600;
+}
+.btn-save-attempt:hover {
+  background: var(--accent-primary-dim);
+  border-color: var(--accent-primary-dim);
+  color: var(--bg-base);
 }
 
 .attempt-narrative {
