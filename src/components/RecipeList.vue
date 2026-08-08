@@ -1382,6 +1382,7 @@ function navigateTo(id: string | null) {
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
+  min-height: 80px;
   animation: itemEnter var(--dur-normal) var(--ease-out) both;
   transition: background var(--dur-fast) var(--ease-out),
               transform var(--dur-fast) var(--ease-out),
