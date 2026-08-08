@@ -7,6 +7,7 @@ const props = defineProps<{
   classifications: Classification[]
   defaultOpen?: boolean
   hideTrigger?: boolean
+  disabledId?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -114,8 +115,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
     <ul v-if="open || hideTrigger" class="tree-select-dropdown">
       <li
         class="tree-option"
-        :class="{ active: modelValue === null }"
-        @click="select(null)"
+        :class="{ active: modelValue === null, disabled: props.disabledId === null }"
+        @click="props.disabledId !== null && select(null)"
       >
         <span class="tree-option-name">未分类</span>
       </li>
@@ -123,8 +124,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
         v-for="node in flatNodes"
         :key="node.classification.id"
         class="tree-option"
-        :class="{ active: modelValue === node.classification.id }"
-        @click="select(node.classification.id)"
+        :class="{ active: modelValue === node.classification.id, disabled: node.classification.id === props.disabledId }"
+        @click="node.classification.id !== props.disabledId && select(node.classification.id)"
       >
         <span class="tree-prefix">{{ treePrefix(node) }}</span>
         <span class="tree-option-name">{{ node.classification.name }}</span>
@@ -225,6 +226,14 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
   background: rgba(76, 175, 80, 0.15);
   color: var(--accent-primary);
   font-weight: 600;
+}
+
+.tree-option.disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.tree-option.disabled:hover {
+  background: transparent;
 }
 
 .tree-prefix {

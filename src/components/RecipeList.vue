@@ -670,7 +670,7 @@ function navigateTo(id: string | null) {
       </template>
       <template v-else>
         <button class="btn-batch-action" @click="toggleSelectAll">{{ allSelected ? '取消全选' : '全选' }}</button>
-        <button class="btn-batch-action" :disabled="selectedIds.size === 0" @click="showMoveTarget = !showMoveTarget">移动至</button>
+        <button class="btn-batch-action" :disabled="selectedIds.size === 0" @click="showMoveTarget = !showMoveTarget">移动至分类</button>
         <button class="btn-batch-danger" :disabled="selectedIds.size === 0" @click="batchDelete">删除({{ selectedIds.size }})</button>
         <button class="btn-batch-cancel" @click="exitBatch">取消</button>
       </template>
@@ -683,6 +683,7 @@ function navigateTo(id: string | null) {
         :classifications="classifications"
         :default-open="true"
         :hide-trigger="true"
+        :disabled-id="currentClassificationId"
         @update:modelValue="batchMoveTo"
       />
     </div>
