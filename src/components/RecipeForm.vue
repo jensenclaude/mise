@@ -229,7 +229,8 @@ function handleSubmit() {
 
     <!-- 封面图 -->
     <div class="field">
-      <ImageInput v-model="coverImages" kind="cover" label="封面图" @preview="emit('previewImage', $event)" />
+      <label class="field-label">封面图</label>
+      <ImageInput v-model="coverImages" kind="cover" @preview="emit('previewImage', $event)" />
     </div>
 
     <!-- 食材 -->
