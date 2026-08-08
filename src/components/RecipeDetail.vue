@@ -262,7 +262,7 @@ async function toggleCollection(colId: string) {
           :class="{ active: isInCollection(col.id) }"
           @click="toggleCollection(col.id)"
         >
-          {{ col.name }}{{ isInCollection(col.id) ? ' ✓' : '' }}
+          {{ col.name }}
         </button>
       </div>
     </div>
@@ -339,21 +339,14 @@ async function toggleCollection(colId: string) {
           <div class="attempt-item-header">
             <span class="attempt-date">{{ attempt.date }}</span>
             <div class="attempt-item-actions">
-              <button
-                v-if="editingId !== attempt.id"
-                class="btn-edit-narrative"
-                @click="startEdit(attempt)"
-              >
-                编辑
-              </button>
-              <button v-else class="btn-edit-narrative" @click="cancelEdit">取消</button>
-              <button
-                v-if="editingId !== attempt.id"
-                class="btn-edit-narrative btn-delete-attempt"
-                @click="confirmDelete(attempt)"
-              >
-                删除
-              </button>
+              <template v-if="editingId !== attempt.id">
+                <button class="btn-edit-narrative" @click="startEdit(attempt)">编辑</button>
+                <button class="btn-edit-narrative btn-delete-attempt" @click="confirmDelete(attempt)">删除</button>
+              </template>
+              <template v-else>
+                <button class="btn-edit-narrative" @click="saveEdit">保存</button>
+                <button class="btn-edit-narrative" @click="cancelEdit">取消</button>
+              </template>
             </div>
           </div>
 
@@ -390,7 +383,6 @@ async function toggleCollection(colId: string) {
               rows="2"
             ></textarea>
             <ImageInput v-model="editingImages" kind="attempt" label="成品照" @preview="emit('previewImage', $event)" />
-            <button class="btn-save-narrative" @click="saveEdit">保存</button>
           </div>
         </li>
       </ul>
@@ -931,18 +923,20 @@ async function toggleCollection(colId: string) {
 }
 
 .btn-edit-narrative {
-  background: none;
-  border: none;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
   font-size: 13px;
   color: var(--accent-primary);
   cursor: pointer;
-  padding: 2px 8px;
+  padding: 4px 14px;
   font-family: inherit;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
+  transition: all var(--dur-fast) var(--ease-out);
 }
 
 .btn-edit-narrative:hover {
-  text-decoration: underline;
+  background: var(--bg-hover);
+  border-color: var(--accent-primary);
 }
 
 .btn-delete-attempt {
