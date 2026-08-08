@@ -6,6 +6,7 @@ const props = defineProps<{
   modelValue: string | null
   classifications: Classification[]
   defaultOpen?: boolean
+  hideTrigger?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -105,12 +106,12 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick))
 
 <template>
   <div class="tree-select">
-    <button type="button" class="tree-select-trigger" @click="toggle">
+    <button v-if="!hideTrigger" type="button" class="tree-select-trigger" @click="toggle">
       <span class="tree-select-text">{{ displayText }}</span>
       <span class="tree-select-arrow" :class="{ open: open }">▾</span>
     </button>
 
-    <ul v-if="open" class="tree-select-dropdown">
+    <ul v-if="open || hideTrigger" class="tree-select-dropdown">
       <li
         class="tree-option"
         :class="{ active: modelValue === null }"

@@ -682,6 +682,7 @@ function navigateTo(id: string | null) {
         v-model="targetClassificationId"
         :classifications="classifications"
         :default-open="true"
+        :hide-trigger="true"
         @update:modelValue="batchMoveTo"
       />
     </div>
