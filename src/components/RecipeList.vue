@@ -315,9 +315,9 @@ function batchDeleteMsg(): string {
     return `确定删除选中的 ${count} 个收藏夹？收藏夹内的菜谱不会被删除，只是取消关联。`
   }
   if (selectedHasClassification.value) {
-    return `确定删除选中的 ${count} 项？分类删除会级联子树，全部进入回收站可恢复。`
+    return `确定删除选中的 ${count} 项？分类删除会级联子树，全部进入回收站。`
   }
-  return `确定删除选中的 ${count} 道菜谱？全部进入回收站可恢复。`
+  return `确定删除选中的 ${count} 道菜谱？全部进入回收站。`
 }
 
 function toggleSelectAll() {
@@ -1138,19 +1138,27 @@ function navigateTo(id: string | null) {
 }
 
 .btn-back {
-  background: none;
-  border: none;
-  font-size: 15px;
-  cursor: pointer;
-  color: var(--text-secondary);
-  padding: 6px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-full);
-  font-family: inherit;
+  padding: 8px 18px;
+  color: var(--accent-primary);
+  font-family: var(--font-display);
+  font-size: 14px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  transition: all var(--dur-fast) var(--ease-out);
 }
 
 .btn-back:hover {
-  background: var(--bg-elevated);
-  color: var(--text-primary);
+  background: var(--bg-hover);
+  border-color: var(--accent-primary);
+}
+
+.btn-back:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .header-title-area {
