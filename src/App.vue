@@ -854,6 +854,7 @@ main {
   display: flex;
   gap: 4px;
   max-width: calc(100vw - 24px);
+  min-width: 280px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-full);
@@ -865,7 +866,7 @@ main {
 
 .tab {
   flex: 1 1 0;
-  padding: 10px 24px;
+  padding: 10px 28px;
   min-width: 0;
   white-space: nowrap;
   background: none;
