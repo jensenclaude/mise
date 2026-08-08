@@ -272,7 +272,8 @@ export async function getCurrentVersion(
 /**
  * 从当前版本创建新版本——完整复制 currentVersion 全部字段，
  * versionNumber = max(现有版本号)+1，写入后更新 recipe.currentVersionId 指向新版本。
- * 新版本的图片引用复用原版本的 assetId（asset refCount 不变——同图多引用，符合 ADR-0005）。
+ * 新版本的图片引用复用原版本的 assetId，并对复用 asset 的 refCount +1
+ * （每个版本引用算独立 ref，删除任一版本图片不影响其他版本——ADR-0005）。
  * 菜谱或当前版本不存在时抛错。
  */
 export async function createVersion(
@@ -307,6 +308,17 @@ export async function createVersion(
 
   await repo.putVersion(newVersion)
   await repo.putRecipe({ ...recipe, currentVersionId: newVersion.id, lastModifiedAt: timestamp })
+
+  // 新版本复用旧版本 asset，refCount +1——删除新版本图片时只递减一次，
+  // 旧版本仍持有引用，asset 不会被物理删除
+  const reusedAssetIds = new Set<string>()
+  for (const ref of currentVersion.coverImageRefs) reusedAssetIds.add(ref.assetId)
+  for (const step of currentVersion.steps) {
+    for (const ref of step.imageRefs) reusedAssetIds.add(ref.assetId)
+  }
+  if (reusedAssetIds.size > 0) {
+    await repo.incrementAssets([...reusedAssetIds])
+  }
 
   return newVersion
 }

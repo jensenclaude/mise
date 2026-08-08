@@ -34,6 +34,15 @@ export class DexieRepository implements Repository {
     }
   }
 
+  /** 递增一批 assetId 的 refCount——新版本复用旧版本 asset 时调用。 */
+  async incrementAssets(assetIds: string[]): Promise<void> {
+    for (const id of assetIds) {
+      const asset = await db.assets.get(id)
+      if (!asset) continue
+      await db.assets.put({ ...asset, refCount: asset.refCount + 1 })
+    }
+  }
+
   // ── Recipe ──
 
   async getRecipe(id: string): Promise<Recipe | undefined> {

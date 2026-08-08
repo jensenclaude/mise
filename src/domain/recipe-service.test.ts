@@ -288,9 +288,9 @@ describe('RecipeService', () => {
       expect(newVersion.coverImageRefs).toHaveLength(1)
       expect(newVersion.coverImageRefs[0].assetId).toBe(assetId)
 
-      // asset refCount 不变（同图多引用，不增不减）
+      // asset refCount +1（新版本复用旧版本 asset，每版本引用算独立 ref）
       const asset = await repo.getAsset(assetId)
-      expect(asset!.refCount).toBe(1)
+      expect(asset!.refCount).toBe(2)
     })
   })
 

@@ -52,6 +52,16 @@ export class InMemoryRepository implements Repository {
     }
   }
 
+  /** 递增一批 assetId 的 refCount——新版本复用旧版本 asset 时调用。 */
+  async incrementAssets(assetIds: string[]): Promise<void> {
+    for (const id of assetIds) {
+      const asset = this.assets.get(id)
+      if (!asset) continue
+      asset.refCount += 1
+      this.assets.set(id, asset)
+    }
+  }
+
   // ── Recipe ──
 
   async getRecipe(id: string): Promise<Recipe | undefined> {

@@ -113,6 +113,8 @@ export interface Repository {
     newAssets: BinaryAsset[],
     removedAssetIds: string[],
   ): Promise<void>
+  /** 递增一批 assetId 的 refCount——新版本复用旧版本 asset 时调用。 */
+  incrementAssets(assetIds: string[]): Promise<void>
   /**
    * 原子地写入制作记录 + 提交图片引用变更——putAttempt 与 applyImageChanges 在同一事务。
    */
