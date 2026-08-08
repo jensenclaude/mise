@@ -1278,13 +1278,16 @@ function navigateTo(id: string | null) {
 .batch-checkbox {
   appearance: none;
   -webkit-appearance: none;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border: 2px solid var(--border-default);
   border-radius: 4px;
   cursor: pointer;
-  flex-shrink: 0;
-  position: relative;
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
   transition: all var(--dur-fast) var(--ease-out);
 }
 .batch-checkbox:hover {
@@ -1297,10 +1300,10 @@ function navigateTo(id: string | null) {
 .batch-checkbox:checked::after {
   content: '';
   position: absolute;
-  left: 4px;
-  top: 1px;
-  width: 5px;
-  height: 9px;
+  left: 3px;
+  top: 0;
+  width: 4px;
+  height: 8px;
   border: solid var(--bg-base);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
