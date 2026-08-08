@@ -117,6 +117,14 @@ export class InMemoryRepository implements Repository {
     return [...this.versions.values()].filter((v) => v.recipeId === recipeId)
   }
 
+  async getAllVersions(): Promise<RecipeVersion[]> {
+    // 过滤掉已软删菜谱的版本
+    const aliveRecipeIds = new Set(
+      [...this.recipes.values()].filter((r) => r.deletedAt === null).map((r) => r.id),
+    )
+    return [...this.versions.values()].filter((v) => aliveRecipeIds.has(v.recipeId))
+  }
+
   async putVersion(version: RecipeVersion): Promise<void> {
     this.versions.set(version.id, structuredClone(version))
   }

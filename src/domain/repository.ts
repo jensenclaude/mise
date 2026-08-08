@@ -53,6 +53,8 @@ export interface Repository {
   getVersion(id: string): Promise<RecipeVersion | undefined>
   /** 列出某道菜的全部版本。 */
   getVersionsByRecipe(recipeId: string): Promise<RecipeVersion[]>
+  /** 取所有版本（不分菜谱），用于批量加载。 */
+  getAllVersions(): Promise<RecipeVersion[]>
   /** 新增或覆盖一个版本。 */
   putVersion(version: RecipeVersion): Promise<void>
   /** 删除单个版本。 */

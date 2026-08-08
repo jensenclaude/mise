@@ -314,8 +314,7 @@ const selectedHasClassification = computed(() =>
 /** 移动至分类：不含收藏夹才可用（收藏夹不能移分类） */
 const canMove = computed(() =>
   selectedIds.value.size > 0 &&
-  !selectedHasCollection.value &&
-  !(selectedHasCollection.value && selectedHasNonCollection.value),
+  !selectedHasCollection.value,
 )
 /** 删除：不混合收藏夹+其他类型才可用 */
 const canDelete = computed(() =>
@@ -479,14 +478,18 @@ async function confirmRename() {
   if (!item) return
   if (newName === item.name) return // 未改名
 
-  if (item.type === 'classification') {
-    await renameClassification(props.repo, id, newName)
-    emit('classificationsChanged')
-  } else if (item.type === 'collection') {
-    await renameCollection(props.repo, id, newName)
-    emit('collectionsChanged')
-  } else {
-    emit('renameRecipe', id, newName)
+  try {
+    if (item.type === 'classification') {
+      await renameClassification(props.repo, id, newName)
+      emit('classificationsChanged')
+    } else if (item.type === 'collection') {
+      await renameCollection(props.repo, id, newName)
+      emit('collectionsChanged')
+    } else {
+      emit('renameRecipe', id, newName)
+    }
+  } catch (e) {
+    await showAlert('重命名失败：' + (e instanceof Error ? e.message : String(e)))
   }
 }
 
@@ -641,8 +644,12 @@ async function confirmCollectionHeaderRename() {
   isRenamingCollectionHeader.value = false
   collectionHeaderRenameValue.value = ''
   if (!newName || !currentCollection.value || newName === currentCollection.value.name) return
-  await renameCollection(props.repo, currentCollection.value.id, newName)
-  emit('collectionsChanged')
+  try {
+    await renameCollection(props.repo, currentCollection.value.id, newName)
+    emit('collectionsChanged')
+  } catch (e) {
+    await showAlert('重命名失败：' + (e instanceof Error ? e.message : String(e)))
+  }
 }
 
 function cancelCollectionHeaderRename() {

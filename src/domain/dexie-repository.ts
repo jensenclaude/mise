@@ -101,6 +101,14 @@ export class DexieRepository implements Repository {
     return db.versions.where('recipeId').equals(recipeId).toArray()
   }
 
+  async getAllVersions(): Promise<RecipeVersion[]> {
+    const aliveRecipeIds = new Set(
+      (await db.recipes.filter((r) => r.deletedAt === null).toArray()).map((r) => r.id),
+    )
+    const allVersions = await db.versions.toArray()
+    return allVersions.filter((v) => aliveRecipeIds.has(v.recipeId))
+  }
+
   async putVersion(version: RecipeVersion): Promise<void> {
     await db.versions.put(version)
   }

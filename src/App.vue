@@ -144,13 +144,11 @@ async function loadData() {
   ])
   recipes.value = allRecipes
 
-  // 取每个菜谱的全部版本（不只是当前版本——版本弹层需要展示全部版本）
+  // 一次性加载所有版本（避免 N+1 查询）
   const versionMap = new Map<string, RecipeVersion>()
-  for (const r of allRecipes) {
-    const allVersions = await repo.getVersionsByRecipe(r.id)
-    for (const v of allVersions) {
-      versionMap.set(v.id, v)
-    }
+  const allVersions = await repo.getAllVersions()
+  for (const v of allVersions) {
+    versionMap.set(v.id, v)
   }
   versions.value = versionMap
 
@@ -305,13 +303,15 @@ async function handleCreate(data: RecipeFormData) {
 
 async function handleEditSubmit(data: RecipeFormData) {
   if (!selectedRecipeId.value) return
-  await updateRecipe(repo, selectedRecipeId.value, data)
-  clearImageCache() // 旧 asset 可能被物理删除，清悬空 objectURL
-  versionCreatedFromEdit.value = null // 保存成功，不需要回滚
-  // 刷新当前选中菜谱的版本数据
-  await refreshSelectedVersion()
-  // 保存后返回详情页（不回主列表）
-  view.value = 'detail'
+  try {
+    await updateRecipe(repo, selectedRecipeId.value, data)
+    clearImageCache()
+    versionCreatedFromEdit.value = null
+    await refreshSelectedVersion()
+    view.value = 'detail'
+  } catch (e) {
+    await showAlert('保存失败：' + (e instanceof Error ? e.message : String(e)))
+  }
 }
 
 // ── 删除菜谱（软删）─────────────────────────────────────
@@ -325,8 +325,12 @@ async function handleDelete(recipeId: string) {
 // ── 重命名菜谱（列表项内联重命名）─────────────────────────
 
 async function handleRenameRecipe(recipeId: string, newTitle: string) {
-  await renameRecipe(repo, recipeId, newTitle)
-  await loadData()
+  try {
+    await renameRecipe(repo, recipeId, newTitle)
+    await loadData()
+  } catch (e) {
+    await showAlert('重命名失败：' + (e instanceof Error ? e.message : String(e)))
+  }
 }
 
 // ── 版本管理 ─────────────────────────────────────────────
