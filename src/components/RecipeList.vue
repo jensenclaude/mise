@@ -1283,11 +1283,8 @@ function navigateTo(id: string | null) {
   border: 2px solid var(--border-default);
   border-radius: 4px;
   cursor: pointer;
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 10;
+  flex-shrink: 0;
+  margin-left: -18px;
   transition: all var(--dur-fast) var(--ease-out);
 }
 .batch-checkbox:hover {
@@ -1342,6 +1339,7 @@ function navigateTo(id: string | null) {
 .recipe-item {
   position: relative;
   padding: 14px 16px;
+  padding-left: 34px;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -1376,6 +1374,7 @@ function navigateTo(id: string | null) {
 /* recipe 项：比目录项更大，展示封面图 + 元信息 */
 .recipe-item {
   padding: 12px 16px;
+  padding-left: 34px;
   gap: 14px;
   align-items: center;
 }
