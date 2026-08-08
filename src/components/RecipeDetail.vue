@@ -200,16 +200,16 @@ async function toggleCollection(colId: string) {
                 :class="{ 'version-item-current': v.id === recipe.currentVersionId }"
                 @click="handleSwitchVersion(v)"
               >
-                <span class="version-tag">{{ versionTag(v) }}</span>
-                <span class="version-date">{{ versionDate(v) }}</span>
-                <span v-if="v.id === recipe.currentVersionId" class="version-current-mark">当前</span>
                 <button
-                  v-else
+                  v-if="v.id !== recipe.currentVersionId"
                   class="btn-delete-version"
                   @click.stop="handleDeleteVersion(v)"
                 >
                   删除
                 </button>
+                <span class="version-tag">{{ versionTag(v) }}</span>
+                <span class="version-date">{{ versionDate(v) }}</span>
+                <span v-if="v.id === recipe.currentVersionId" class="version-current-mark">当前</span>
               </div>
             </div>
             <button class="btn-new-version" @click="handleCreateVersion">
@@ -557,6 +557,7 @@ async function toggleCollection(colId: string) {
   color: var(--danger);
   cursor: pointer;
   padding: 2px 6px;
+  margin-right: auto;
   font-family: inherit;
 }
 
