@@ -854,7 +854,7 @@ main {
   display: flex;
   gap: 4px;
   max-width: calc(100vw - 24px);
-  min-width: 320px;
+  min-width: clamp(260px, 88vw, 340px);
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-full);
@@ -866,12 +866,12 @@ main {
 
 .tab {
   flex: 1 1 0;
-  padding: 10px 28px;
+  padding: clamp(6px, 2.4vw, 10px) clamp(14px, 7vw, 28px);
   min-width: 0;
   white-space: nowrap;
   background: none;
   border: none;
-  font-size: 14px;
+  font-size: clamp(12px, 3.6vw, 14px);
   color: var(--text-secondary);
   cursor: pointer;
   font-family: inherit;
