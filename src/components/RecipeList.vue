@@ -657,8 +657,8 @@ function navigateTo(id: string | null) {
         <button class="btn-batch" @click="enterBatch">批量操作</button>
       </template>
       <template v-else>
-        <button class="btn-batch-action" @click="showMoveTarget = !showMoveTarget">移动至</button>
-        <button class="btn-batch-danger" @click="batchDelete">删除({{ selectedIds.size }})</button>
+        <button class="btn-batch-action" :disabled="selectedIds.size === 0" @click="showMoveTarget = !showMoveTarget">移动至</button>
+        <button class="btn-batch-danger" :disabled="selectedIds.size === 0" @click="batchDelete">删除({{ selectedIds.size }})</button>
         <button class="btn-batch-cancel" @click="exitBatch">取消</button>
       </template>
     </div>
@@ -778,7 +778,7 @@ function navigateTo(id: string | null) {
           :checked="isSelected(entry.id)"
           @click.stop="toggleSelect(entry.id)"
         />
-        <template v-else-if="entry.type === 'classification'">
+        <template v-if="entry.type === 'classification'">
           <span class="classification-bar"></span>
         </template>
         <template v-else-if="entry.type === 'collection'">
@@ -1248,6 +1248,12 @@ function navigateTo(id: string | null) {
 .btn-batch-cancel:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
+}
+
+.btn-batch-action:disabled,
+.btn-batch-danger:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .batch-move-target {
