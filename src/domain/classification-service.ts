@@ -104,3 +104,25 @@ export async function getChildClassifications(
   const all = await repo.getClassifications()
   return all.filter((c) => c.parentId === parentId)
 }
+
+/**
+ * 移动分类到新的父分类下（改 parentId）。
+ * 防循环：不能移动到自身或自身子树下。
+ */
+export async function moveClassification(
+  repo: Repository,
+  id: string,
+  newParentId: string | null,
+): Promise<void> {
+  const cat = await repo.getClassification(id)
+  if (!cat) throw new Error(`分类不存在: ${id}`)
+  if (newParentId === id) throw new Error('不能移动到自身')
+  // 防循环：检查 newParentId 的祖先链不含 id
+  if (newParentId) {
+    const path = await getClassificationPath(repo, newParentId)
+    if (path.some((c) => c.id === id)) {
+      throw new Error('不能移动到自身子分类下')
+    }
+  }
+  await repo.putClassification({ ...cat, parentId: newParentId })
+}

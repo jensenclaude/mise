@@ -12,7 +12,9 @@ import { trashClassification } from '../domain/trash-service'
 import { createCollection, renameCollection, deleteCollection } from '../domain/collection-service'
 import { showConfirm, showAlert } from '../composables/useDialog'
 import LazyImage from './LazyImage.vue'
-import { DIFFICULTY_LABELS } from '../domain/recipe-service'
+import { DIFFICULTY_LABELS, moveRecipe } from '../domain/recipe-service'
+import { moveClassification } from '../domain/classification-service'
+import ClassificationTreeSelect from './ClassificationTreeSelect.vue'
 
 export interface RecipeListItem {
   recipe: Recipe
@@ -223,6 +225,76 @@ function goUp() {
 
 function difficultyLabel(d: 'easy' | 'medium' | 'hard' | null): string {
   return d ? DIFFICULTY_LABELS[d] : ''
+}
+
+// ── 批量操作 ─────────────────────────────────────────────
+
+const batchMode = ref(false)
+const selectedIds = ref<Set<string>>(new Set())
+const showMoveTarget = ref(false)
+const targetClassificationId = ref<string | null>(null)
+
+function enterBatch() {
+  batchMode.value = true
+  selectedIds.value = new Set()
+  showMoveTarget.value = false
+}
+function exitBatch() {
+  batchMode.value = false
+  selectedIds.value = new Set()
+  showMoveTarget.value = false
+}
+function toggleSelect(id: string) {
+  const s = new Set(selectedIds.value)
+  if (s.has(id)) s.delete(id)
+  else s.add(id)
+  selectedIds.value = s
+}
+function isSelected(id: string) {
+  return selectedIds.value.has(id)
+}
+
+async function batchDelete() {
+  const count = selectedIds.value.size
+  if (count === 0) return
+  if (!await showConfirm(`确定删除选中的 ${count} 项？分类删除会级联子树，全部进入回收站可恢复。`)) return
+  for (const id of selectedIds.value) {
+    const item = mixedList.value.find((m) => m.id === id)
+    if (!item) continue
+    try {
+      if (item.type === 'classification') {
+        await trashClassification(props.repo, id)
+      } else if (item.type === 'recipe') {
+        await props.repo.softDeleteRecipe(id)
+      } else if (item.type === 'collection') {
+        await deleteCollection(props.repo, id)
+      }
+    } catch (e) {
+      await showAlert('删除失败：' + (e instanceof Error ? e.message : String(e)))
+    }
+  }
+  emit('classificationsChanged')
+  emit('collectionsChanged')
+  exitBatch()
+}
+
+async function batchMoveTo(classificationId: string | null) {
+  if (selectedIds.value.size === 0) return
+  for (const id of selectedIds.value) {
+    const item = mixedList.value.find((m) => m.id === id)
+    if (!item) continue
+    try {
+      if (item.type === 'classification') {
+        await moveClassification(props.repo, id, classificationId)
+      } else if (item.type === 'recipe') {
+        await moveRecipe(props.repo, id, classificationId)
+      }
+    } catch (e) {
+      await showAlert('移动失败：' + (e instanceof Error ? e.message : String(e)))
+    }
+  }
+  emit('classificationsChanged')
+  exitBatch()
 }
 
 // ── 搜索框 ───────────────────────────────────────────────
@@ -562,25 +634,42 @@ function navigateTo(id: string | null) {
       </div>
     </div>
 
-    <!-- 新建按钮行 -->
+    <!-- 新建按钮行 / 批量操作栏 -->
     <div class="create-bar">
-      <button
-        v-if="listMode === 'classification' || listMode === 'library' || currentCollectionId"
-        class="btn-create"
-        @click="emit('createRecipe', listMode === 'classification' ? currentClassificationId : null, listMode === 'collection' ? currentCollectionId : null)"
-      >
-        + 新建菜谱
-      </button>
-      <button v-if="listMode === 'classification'" class="btn-create-sub" @click="startCreateClassification">
-        + 新建分类
-      </button>
-      <button
-        v-if="listMode === 'collection' && !currentCollectionId"
-        class="btn-create-sub"
-        @click="startCreateCollection"
-      >
-        + 新建收藏夹
-      </button>
+      <template v-if="!batchMode">
+        <button
+          v-if="listMode === 'classification' || listMode === 'library' || currentCollectionId"
+          class="btn-create"
+          @click="emit('createRecipe', listMode === 'classification' ? currentClassificationId : null, listMode === 'collection' ? currentCollectionId : null)"
+        >
+          + 新建菜谱
+        </button>
+        <button v-if="listMode === 'classification'" class="btn-create-sub" @click="startCreateClassification">
+          + 新建分类
+        </button>
+        <button
+          v-if="listMode === 'collection' && !currentCollectionId"
+          class="btn-create-sub"
+          @click="startCreateCollection"
+        >
+          + 新建收藏夹
+        </button>
+        <button class="btn-batch" @click="enterBatch">批量操作</button>
+      </template>
+      <template v-else>
+        <button class="btn-batch-action" @click="showMoveTarget = !showMoveTarget">移动至</button>
+        <button class="btn-batch-danger" @click="batchDelete">删除({{ selectedIds.size }})</button>
+        <button class="btn-batch-cancel" @click="exitBatch">取消</button>
+      </template>
+    </div>
+
+    <!-- 批量移动至分类下拉 -->
+    <div v-if="batchMode && showMoveTarget" class="batch-move-target">
+      <ClassificationTreeSelect
+        v-model="targetClassificationId"
+        :classifications="classifications"
+        @update:modelValue="batchMoveTo"
+      />
     </div>
 
     <!-- 面包屑（分类模式）-->
@@ -678,10 +767,18 @@ function navigateTo(id: string | null) {
       <li
         v-for="entry in mixedList"
         :key="entry.id"
-        :class="[entry.type === 'recipe' ? 'recipe-item' : 'classification-item', { 'menu-open': openMenuId === entry.id }]"
-        @click="entry.type === 'classification' ? enterClassification(entry.id) : entry.type === 'collection' ? emit('enterCollection', entry.id) : emit('select', entry.id)"
+        :class="[entry.type === 'recipe' ? 'recipe-item' : 'classification-item', { 'menu-open': openMenuId === entry.id, 'batch-selected': isSelected(entry.id) }]"
+        @click="batchMode ? toggleSelect(entry.id) : (entry.type === 'classification' ? enterClassification(entry.id) : entry.type === 'collection' ? emit('enterCollection', entry.id) : emit('select', entry.id))"
       >
-        <template v-if="entry.type === 'classification'">
+        <!-- 批量模式：复选框 -->
+        <input
+          v-if="batchMode"
+          type="checkbox"
+          class="batch-checkbox"
+          :checked="isSelected(entry.id)"
+          @click.stop="toggleSelect(entry.id)"
+        />
+        <template v-else-if="entry.type === 'classification'">
           <span class="classification-bar"></span>
         </template>
         <template v-else-if="entry.type === 'collection'">
@@ -732,7 +829,7 @@ function navigateTo(id: string | null) {
         </template>
 
         <!-- 项级⋯菜单 -->
-        <div v-if="renamingItemId !== entry.id" class="item-menu-wrapper" @click.stop>
+        <div v-if="!batchMode && renamingItemId !== entry.id" class="item-menu-wrapper" @click.stop>
           <button class="btn-item-menu" @click="toggleItemMenu(entry.id)">⋯</button>
           <div v-if="openMenuId === entry.id" class="item-menu-dropdown">
             <button class="menu-item" @click="startRename(entry)">重命名</button>
@@ -1085,6 +1182,114 @@ function navigateTo(id: string | null) {
 
 .btn-create-sub:hover {
   background: var(--bg-elevated);
+  border-color: var(--accent-primary);
+}
+
+/* 批量操作按钮 */
+.btn-batch {
+  margin-left: auto;
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  padding: 8px 16px;
+  font-size: 15px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all var(--dur-fast) var(--ease-out);
+}
+.btn-batch:hover {
+  background: var(--bg-elevated);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+.btn-batch-action {
+  background: transparent;
+  color: var(--accent-primary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  padding: 8px 16px;
+  font-size: 15px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.btn-batch-action:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent-primary);
+}
+
+.btn-batch-danger {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  padding: 8px 16px;
+  font-size: 15px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.btn-batch-danger:hover {
+  background: rgba(229, 115, 115, 0.12);
+  border-color: var(--danger);
+}
+
+.btn-batch-cancel {
+  margin-left: auto;
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  padding: 8px 16px;
+  font-size: 15px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.btn-batch-cancel:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.batch-move-target {
+  margin-bottom: 12px;
+}
+
+/* 批量复选框 */
+.batch-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--border-default);
+  border-radius: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+  position: relative;
+  transition: all var(--dur-fast) var(--ease-out);
+}
+.batch-checkbox:hover {
+  border-color: var(--accent-primary);
+}
+.batch-checkbox:checked {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+.batch-checkbox:checked::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 5px;
+  height: 9px;
+  border: solid var(--bg-base);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* 批量选中项高亮 */
+.classification-item.batch-selected,
+.recipe-item.batch-selected {
+  background: rgba(76, 175, 80, 0.1);
   border-color: var(--accent-primary);
 }
 

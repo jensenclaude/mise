@@ -270,6 +270,19 @@ export async function getCurrentVersion(
 }
 
 /**
+ * 移动菜谱到新的分类下（只改 classificationId，不动版本内容，不更新 lastModifiedAt）。
+ */
+export async function moveRecipe(
+  repo: Repository,
+  recipeId: string,
+  newClassificationId: string | null,
+): Promise<void> {
+  const recipe = await repo.getRecipe(recipeId)
+  if (!recipe) throw new Error(`菜谱不存在: ${recipeId}`)
+  await repo.putRecipe({ ...recipe, classificationId: newClassificationId })
+}
+
+/**
  * 从当前版本创建新版本——完整复制 currentVersion 全部字段，
  * versionNumber = max(现有版本号)+1，写入后更新 recipe.currentVersionId 指向新版本。
  * 新版本的图片引用复用原版本的 assetId，并对复用 asset 的 refCount +1
