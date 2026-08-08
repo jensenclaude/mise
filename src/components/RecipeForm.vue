@@ -185,7 +185,6 @@ function handleSubmit() {
       <h2>{{ mode === 'create' ? '新建菜谱' : '编辑菜谱' }}</h2>
       <!-- 编辑模式：保存 + 取消，在 header 右上角 -->
       <div v-if="mode === 'edit'" class="header-actions">
-        <button class="btn-action btn-cancel" @click="emit('cancel')">取消</button>
         <button
           class="btn-action btn-primary"
           :disabled="!form.title.trim()"
@@ -193,6 +192,7 @@ function handleSubmit() {
         >
           保存
         </button>
+        <button class="btn-action btn-cancel" @click="emit('cancel')">取消</button>
       </div>
     </div>
 

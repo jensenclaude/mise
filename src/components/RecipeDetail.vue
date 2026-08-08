@@ -462,7 +462,12 @@ async function toggleCollection(colId: string) {
 
 .btn-version {
   color: var(--text-muted);
-  border-color: var(--border-default);
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  border-radius: var(--radius-full);
+  padding: 6px 20px;
+  font-size: 14px;
+  min-width: 64px;
   font-family: var(--font-display);
 }
 
