@@ -116,6 +116,16 @@ export interface Repository {
   /** 递增一批 assetId 的 refCount——新版本复用旧版本 asset 时调用。 */
   incrementAssets(assetIds: string[]): Promise<void>
   /**
+   * 原子地写入版本 + 更新 recipe + 递增复用 asset refCount——
+   * putVersion + putRecipe + incrementAssets 在同一事务。
+   * 用于 createVersion，满足 ADR-0005。
+   */
+  commitVersionWithRecipe(
+    version: RecipeVersion,
+    recipe: Recipe,
+    assetIdsToIncrement: string[],
+  ): Promise<void>
+  /**
    * 原子地写入制作记录 + 提交图片引用变更——putAttempt 与 applyImageChanges 在同一事务。
    */
   commitAttemptWithImages(

@@ -319,19 +319,19 @@ export async function createVersion(
     updatedAt: timestamp,
   }
 
-  await repo.putVersion(newVersion)
-  await repo.putRecipe({ ...recipe, currentVersionId: newVersion.id, lastModifiedAt: timestamp })
-
-  // 新版本复用旧版本 asset，refCount +1——删除新版本图片时只递减一次，
-  // 旧版本仍持有引用，asset 不会被物理删除
+  // 收集复用的 assetId（新版本复用旧版本 asset，refCount +1）
   const reusedAssetIds = new Set<string>()
   for (const ref of currentVersion.coverImageRefs) reusedAssetIds.add(ref.assetId)
   for (const step of currentVersion.steps) {
     for (const ref of step.imageRefs) reusedAssetIds.add(ref.assetId)
   }
-  if (reusedAssetIds.size > 0) {
-    await repo.incrementAssets([...reusedAssetIds])
-  }
+
+  // 原子写入：版本 + recipe + refCount 递增在同一事务（ADR-0005）
+  await repo.commitVersionWithRecipe(
+    newVersion,
+    { ...recipe, currentVersionId: newVersion.id, lastModifiedAt: timestamp },
+    [...reusedAssetIds],
+  )
 
   return newVersion
 }

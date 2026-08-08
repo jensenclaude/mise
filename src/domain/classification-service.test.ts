@@ -7,6 +7,7 @@ import {
   getClassificationPath,
   getRootClassifications,
   getChildClassifications,
+  moveClassification,
 } from './classification-service'
 import { makeClassification, fullFormData } from './test-helpers'
 import { createRecipe } from './recipe-service'
@@ -129,6 +130,46 @@ describe('ClassificationService', () => {
       const children = await getChildClassifications(repo, meat.id)
       expect(children.length).toBe(2)
       expect(children.map((c) => c.name).sort()).toEqual(['牛肉', '鸡肉'])
+    })
+  })
+
+  // ── moveClassification ──
+  describe('moveClassification', () => {
+    it('正常移动到另一个分类下', async () => {
+      const a = await createSubClassification(repo, 'A', null)
+      const b = await createSubClassification(repo, 'B', null)
+      const c = await createSubClassification(repo, 'C', null)
+      await moveClassification(repo, c.id, a.id)
+      const children = await getChildClassifications(repo, a.id)
+      expect(children.map((x) => x.name)).toEqual(['C'])
+      const rootCats = await getRootClassifications(repo)
+      expect(rootCats.map((x) => x.name).sort()).toEqual(['A', 'B'])
+    })
+
+    it('移动到根级（parentId=null）', async () => {
+      const a = await createSubClassification(repo, 'A', null)
+      const c = await createSubClassification(repo, 'C', a.id)
+      await moveClassification(repo, c.id, null)
+      const rootCats = await getRootClassifications(repo)
+      expect(rootCats.map((x) => x.name).sort()).toEqual(['A', 'C'])
+    })
+
+    it('不能移动到自身', async () => {
+      const a = await createSubClassification(repo, 'A', null)
+      await expect(moveClassification(repo, a.id, a.id)).rejects.toThrow('不能移动到自身')
+    })
+
+    it('不能移动到直接子分类下（防循环）', async () => {
+      const a = await createSubClassification(repo, 'A', null)
+      const b = await createSubClassification(repo, 'B', a.id)
+      await expect(moveClassification(repo, a.id, b.id)).rejects.toThrow('不能移动到自身子分类下')
+    })
+
+    it('不能移动到深层子分类下（防循环）', async () => {
+      const a = await createSubClassification(repo, 'A', null)
+      const b = await createSubClassification(repo, 'B', a.id)
+      const c = await createSubClassification(repo, 'C', b.id)
+      await expect(moveClassification(repo, a.id, c.id)).rejects.toThrow('不能移动到自身子分类下')
     })
   })
 })

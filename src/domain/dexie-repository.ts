@@ -43,6 +43,23 @@ export class DexieRepository implements Repository {
     }
   }
 
+  /** 原子地写入版本 + 更新 recipe + 递增复用 asset refCount */
+  async commitVersionWithRecipe(
+    version: RecipeVersion,
+    recipe: Recipe,
+    assetIdsToIncrement: string[],
+  ): Promise<void> {
+    await db.transaction('rw', [db.versions, db.recipes, db.assets], async () => {
+      await db.versions.put(version)
+      await db.recipes.put(recipe)
+      for (const id of assetIdsToIncrement) {
+        const asset = await db.assets.get(id)
+        if (!asset) continue
+        await db.assets.put({ ...asset, refCount: asset.refCount + 1 })
+      }
+    })
+  }
+
   // ── Recipe ──
 
   async getRecipe(id: string): Promise<Recipe | undefined> {

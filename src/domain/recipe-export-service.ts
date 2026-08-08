@@ -142,16 +142,28 @@ export async function importRecipe(
     assetIdMap.set(a.id, generateId())
   }
 
-  // 导入 assets（base64→Blob）
+  // 导入 assets——refCount 按实际引用次数重新计算
+  const assetRefCount = new Map<string, number>()
+  for (const v of file.versions) {
+    for (const ref of v.coverImageRefs) {
+      assetRefCount.set(ref.assetId, (assetRefCount.get(ref.assetId) ?? 0) + 1)
+    }
+    for (const step of v.steps) {
+      for (const ref of step.imageRefs) {
+        assetRefCount.set(ref.assetId, (assetRefCount.get(ref.assetId) ?? 0) + 1)
+      }
+    }
+  }
+  for (const a of file.attempts) {
+    for (const ref of a.imageRefs) {
+      assetRefCount.set(ref.assetId, (assetRefCount.get(ref.assetId) ?? 0) + 1)
+    }
+  }
   for (const a of file.assets) {
     const newId = assetIdMap.get(a.id)!
     const blob = base64ToBlob(a.dataBase64, a.type)
-    await repo.putAsset({
-      id: newId,
-      blob,
-      createdAt: a.createdAt,
-      refCount: a.refCount,
-    })
+    const refCount = assetRefCount.get(a.id) ?? 1
+    await repo.putAsset({ id: newId, blob, createdAt: a.createdAt, refCount })
   }
 
   // 导入版本——重映射 id/recipeId/assetId

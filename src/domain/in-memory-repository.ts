@@ -62,6 +62,18 @@ export class InMemoryRepository implements Repository {
     }
   }
 
+  /** 原子地写入版本 + 更新 recipe + 递增复用 asset refCount */
+  async commitVersionWithRecipe(
+    version: RecipeVersion,
+    recipe: Recipe,
+    assetIdsToIncrement: string[],
+  ): Promise<void> {
+    // 内存操作天然原子，顺序执行即可
+    this.versions.set(version.id, structuredClone(version))
+    this.recipes.set(recipe.id, structuredClone(recipe))
+    this.incrementAssets(assetIdsToIncrement)
+  }
+
   // ── Recipe ──
 
   async getRecipe(id: string): Promise<Recipe | undefined> {
