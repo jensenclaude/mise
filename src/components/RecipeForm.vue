@@ -119,6 +119,18 @@ function removeStep(index: number) {
   form.value.steps.forEach((s, i) => (s.order = i + 1))
 }
 
+function updateStepDuration(step: Step, event: Event) {
+  const input = event.target as HTMLInputElement
+  const seconds = input.valueAsNumber
+  if (input.value === '') {
+    step.duration = null
+  } else if (Number.isSafeInteger(seconds) && seconds >= 0) {
+    step.duration = seconds
+  } else {
+    input.value = step.duration?.toString() ?? ''
+  }
+}
+
 // ── beforeunload 拦截 ───────────────────────────────────
 // 编辑模式无返回按钮，必须保存或取消才能离开。刷新/关闭页面也拦截。
 
@@ -283,6 +295,18 @@ function handleSubmit() {
               ></textarea>
               <button class="btn-remove" @click="removeStep(index)">✕</button>
             </div>
+            <label class="step-duration">
+              时长（秒）
+              <input
+                :value="element.duration"
+                type="number"
+                min="0"
+                step="1"
+                placeholder="可选"
+                class="text-input"
+                @change="updateStepDuration(element, $event)"
+              />
+            </label>
             <ImageInput v-model="stepImages[index]" kind="step" label="步骤图" @preview="emit('previewImage', $event)" />
           </div>
         </template>
@@ -618,6 +642,19 @@ input[type="number"]::-webkit-outer-spin-button {
 
 .step-description::placeholder {
   color: var(--text-muted);
+}
+
+.step-duration {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.step-duration .text-input {
+  width: 7rem;
 }
 
 .btn-remove {

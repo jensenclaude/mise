@@ -13,7 +13,8 @@ import {
   permanentlyDeleteClassification,
 } from './domain/trash-service'
 import { createBackup, serializeBackup, parseBackup, restoreBackup } from './domain/backup-service'
-import { exportRecipe, parseRecipeFile, importRecipe, recipeFileName } from './domain/recipe-export-service'
+import { exportRecipe, parseRecipeFile, recipeFileName, type RecipeExportFile } from './domain/recipe-export-service'
+import type { RecipeImport } from './domain/recipe-import'
 import { exportBatch, parseBatchFile, importBatch } from './domain/batch-export-service'
 import { clearImageCache } from './image-cache'
 import { downloadBlob } from './domain/utils'
@@ -22,6 +23,7 @@ import type { TrashItem } from './domain/repository'
 import type { SortConfig } from './domain/search-service'
 import RecipeList, { type RecipeListItem } from './components/RecipeList.vue'
 import RecipeForm from './components/RecipeForm.vue'
+import RecipeImportDialog from './components/RecipeImportDialog.vue'
 import RecipeDetail from './components/RecipeDetail.vue'
 import TrashBin from './components/TrashBin.vue'
 import SearchView from './components/SearchView.vue'
@@ -52,6 +54,7 @@ const searchQuery = ref('')
 const sortConfig = ref<SortConfig>({ key: 'title', direction: 'asc' })
 const createDefaultClassificationId = ref<string | null>(null)
 const createDefaultCollectionId = ref<string | null>(null)
+const createInitialData = ref<RecipeFormData>()
 
 // ── 数据 ─────────────────────────────────────────────────
 
@@ -200,11 +203,13 @@ onMounted(async () => {
 
 /** 返回进详情前的视图（list 或 search）。保留当前分类/收藏夹位置。 */
 function showList() {
+  createInitialData.value = undefined
   selectedRecipeId.value = null
   view.value = previousView.value
 }
 
 function showCreate(defaultClassificationId: string | null = null, defaultCollectionId: string | null = null) {
+  createInitialData.value = undefined
   createDefaultClassificationId.value = defaultClassificationId
   createDefaultCollectionId.value = defaultCollectionId
   view.value = 'create'
@@ -298,6 +303,7 @@ async function handleCreate(data: RecipeFormData) {
     const { recipe } = await createRecipe(repo, data, collectionIds)
     // 刷新数据
     await loadData()
+    createInitialData.value = undefined
     selectedRecipeId.value = recipe.id
     view.value = 'detail'
     await loadAttempts(recipe.id)
@@ -488,6 +494,7 @@ async function handleImportFile(event: Event) {
 // ── 单菜导出与导入 ───────────────────────────────────────
 
 const recipeImportInput = ref<HTMLInputElement | null>(null)
+const recipeImportVisible = ref(false)
 
 /** 导出当前详情页菜谱为 .recipe.json 文件并触发浏览器下载。 */
 async function handleExportRecipe(recipeId: string) {
@@ -500,7 +507,34 @@ async function handleExportRecipe(recipeId: string) {
 }
 
 function triggerRecipeImport() {
+  recipeImportVisible.value = false
   recipeImportInput.value?.click()
+}
+
+async function confirmRecipeImport(recipeFile: RecipeExportFile) {
+  const version = recipeFile.versions.find((v) => v.id === recipeFile.recipe.currentVersionId)
+  if (!version) throw new Error('菜谱缺少当前版本')
+  if (!await showConfirm(`导入这道菜谱「${version.title}」？`)) return
+
+  await repo.importRecipeFile(recipeFile)
+  await loadData()
+  currentClassificationId.value = null
+  await showAlert(`已导入菜谱「${version.title}」`)
+}
+
+async function handleClipboardRecipeImport(imported: RecipeImport) {
+  recipeImportVisible.value = false
+  if (imported.kind === 'draft') {
+    showCreate()
+    createInitialData.value = imported.data
+    return
+  }
+
+  try {
+    await confirmRecipeImport(imported.data)
+  } catch (e) {
+    await showAlert(`导入失败：${e instanceof Error ? e.message : '未知错误'}`)
+  }
 }
 
 /** 批量导出选中的分类+recipe 为 JSON 下载 */
@@ -549,21 +583,7 @@ async function handleImportRecipeFile(event: Event) {
       currentClassificationId.value = null
       await showAlert(`已导入 ${catCount} 个分类、${recipeCount} 道菜谱`)
     } else {
-      const recipeFile = parseRecipeFile(text)
-      const currentVersion = recipeFile.versions.find(
-        (v) => v.id === recipeFile.recipe.currentVersionId,
-      )
-      const title = currentVersion?.title ?? '未命名'
-
-      if (!await showConfirm(`导入这道菜谱「${title}」？`)) {
-        input.value = ''
-        return
-      }
-
-      await importRecipe(repo, recipeFile)
-      await loadData()
-      currentClassificationId.value = null
-      await showAlert(`已导入菜谱「${title}」`)
+      await confirmRecipeImport(parseRecipeFile(text))
     }
   } catch (e) {
     await showAlert(`导入失败：${e instanceof Error ? e.message : '未知错误'}`)
@@ -628,6 +648,7 @@ async function handleImportRecipeFile(event: Event) {
       mode="create"
       :repo="repo"
       :classifications="classifications"
+      :initial-data="createInitialData"
       :default-classification-id="createDefaultClassificationId"
       @submit="handleCreate"
       @back="showList"
@@ -689,7 +710,7 @@ async function handleImportRecipeFile(event: Event) {
 
     <!-- 固定元素移出 page transition，避免 transform 破坏 fixed 定位 -->
     <button v-if="ready && view === 'list'" class="btn-trash-nav" @click="showTrash">回收站</button>
-    <button v-if="ready && view === 'list'" class="btn-import-nav" @click="triggerRecipeImport">导入菜谱</button>
+    <button v-if="ready && view === 'list'" class="btn-import-nav" @click="recipeImportVisible = true">导入菜谱</button>
     <button v-if="ready" class="btn-help-nav" @click="showHelp">?</button>
     <input
       ref="recipeImportInput"
@@ -708,6 +729,12 @@ async function handleImportRecipeFile(event: Event) {
     <ImagePreview ref="imagePreview" />
     <!-- 自定义弹窗（全局，Teleport 到 body） -->
     <Modal />
+    <RecipeImportDialog
+      v-if="recipeImportVisible"
+      @close="recipeImportVisible = false"
+      @choose-file="triggerRecipeImport"
+      @import-recipe="handleClipboardRecipeImport"
+    />
     <!-- 帮助弹窗 -->
     <HelpModal v-if="helpVisible" @close="helpVisible = false" />
   </main>

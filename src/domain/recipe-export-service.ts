@@ -95,7 +95,68 @@ function isValidRecipeFile(data: unknown): data is RecipeExportFile {
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+/** 检查数据和引用，避免把无法展示或含悬空图片引用的菜谱写入菜谱库。 */
+export function validateRecipeFile(data: unknown): RecipeExportFile {
+  if (!isValidRecipeFile(data)) {
+    throw new Error('不是合法的 .recipe 文件（缺少必要字段或格式不符）')
+  }
+
+  const { recipe, assets, versions, attempts } = data
+  if (typeof recipe.id !== 'string' || typeof recipe.createdAt !== 'string'
+    || typeof recipe.lastModifiedAt !== 'string' || recipe.deletedAt !== null) {
+    throw new Error('菜谱基本信息不完整')
+  }
+
+  const assetIds = new Set<string>()
+  for (const asset of assets) {
+    if (!asset || typeof asset.id !== 'string' || assetIds.has(asset.id)
+      || typeof asset.dataBase64 !== 'string' || typeof asset.type !== 'string'
+      || typeof asset.createdAt !== 'string') {
+      throw new Error('菜谱图片数据不完整')
+    }
+    assetIds.add(asset.id)
+  }
+  const validImageRefs = (refs: unknown) => Array.isArray(refs) && refs.every(
+    (ref) => ref && assetIds.has(ref.assetId) && (ref.caption == null || typeof ref.caption === 'string'),
+  )
+
+  const versionIds = new Set<string>()
+  for (const version of versions) {
+    if (!version || typeof version.id !== 'string' || versionIds.has(version.id)
+      || !Number.isSafeInteger(version.versionNumber) || version.versionNumber < 1
+      || typeof version.title !== 'string' || !version.title.trim()
+      || typeof version.createdAt !== 'string' || typeof version.updatedAt !== 'string'
+      || !validImageRefs(version.coverImageRefs)
+      || !Array.isArray(version.ingredients) || !version.ingredients.every(
+        (ingredient) => ingredient && typeof ingredient.name === 'string'
+          && (ingredient.amount == null || typeof ingredient.amount === 'string' || Number.isFinite(ingredient.amount))
+          && (ingredient.unit == null || typeof ingredient.unit === 'string')
+          && typeof ingredient.optional === 'boolean',
+      )
+      || !Array.isArray(version.steps) || !version.steps.every(
+        (step) => step && Number.isSafeInteger(step.order) && typeof step.description === 'string'
+          && (step.duration == null || Number.isFinite(step.duration)) && validImageRefs(step.imageRefs),
+      )) {
+      throw new Error('菜谱版本、食材、步骤或图片引用不完整')
+    }
+    versionIds.add(version.id)
+  }
+  if (!versionIds.has(recipe.currentVersionId)) throw new Error('菜谱缺少当前版本')
+
+  const attemptIds = new Set<string>()
+  for (const attempt of attempts) {
+    if (!attempt || typeof attempt.id !== 'string' || attemptIds.has(attempt.id)
+      || typeof attempt.date !== 'string' || typeof attempt.createdAt !== 'string'
+      || (attempt.narrative != null && typeof attempt.narrative !== 'string')
+      || !validImageRefs(attempt.imageRefs)) {
+      throw new Error('菜谱制作记录不完整')
+    }
+    attemptIds.add(attempt.id)
+  }
+  return data
 }
 
 /**
@@ -109,10 +170,7 @@ export function parseRecipeFile(json: string): RecipeExportFile {
   } catch {
     throw new Error('无效的 JSON 格式')
   }
-  if (!isValidRecipeFile(data)) {
-    throw new Error('不是合法的 .recipe 文件（缺少必要字段或格式不符）')
-  }
-  return data
+  return validateRecipeFile(data)
 }
 
 /**

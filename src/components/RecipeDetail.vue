@@ -288,7 +288,10 @@ async function toggleCollection(colId: string) {
         <li v-for="(step, i) in version.steps" :key="i" class="step-item">
           <div class="step-content">
             <span class="step-order">{{ i + 1 }}</span>
-            <span class="step-text">{{ step.description }}</span>
+            <div class="step-text">
+              {{ step.description }}
+              <small v-if="step.duration != null" class="step-duration">{{ step.duration }} 秒</small>
+            </div>
           </div>
           <div v-if="step.imageRefs.length > 0" class="step-images">
             <LazyImage
@@ -779,6 +782,11 @@ async function toggleCollection(colId: string) {
   padding-top: 4px;
   line-height: 1.6;
   color: var(--text-primary);
+}
+
+.step-duration {
+  display: block;
+  color: var(--text-secondary);
 }
 
 .step-images {

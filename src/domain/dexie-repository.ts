@@ -1,5 +1,6 @@
 import { db, type Recipe, type RecipeVersion, type CookingAttempt, type Classification, type Collection, type BinaryAsset } from '../db'
 import type { Repository, BackupSnapshot, TrashItem } from './repository'
+import { importRecipe, type RecipeExportFile } from './recipe-export-service'
 
 /**
  * 基于 Dexie 的 Repository 实现——真实运行时使用。
@@ -74,6 +75,10 @@ export class DexieRepository implements Repository {
 
   async putRecipe(recipe: Recipe): Promise<void> {
     await db.recipes.put(recipe)
+  }
+
+  async importRecipeFile(file: RecipeExportFile): Promise<void> {
+    await db.transaction('rw', [db.recipes, db.versions, db.attempts, db.assets], () => importRecipe(this, file))
   }
 
   async deleteRecipe(id: string): Promise<void> {
